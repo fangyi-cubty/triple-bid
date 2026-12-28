@@ -1646,10 +1646,29 @@ function fitGameInfoHeight() {
     }
   }
 }
+function fitGamePortraitPlay() {
+  var g = G;
+  if (!g) return;
+  var play = document.querySelector('.game .play');
+  if (!play) return;
+  if (window.innerWidth > window.innerHeight) { play.style.minHeight = ''; return; }
+  var isPlayer = g.phase === 'player' && g.options && g.options.length > 0;
+  if (isPlayer) {
+    play.style.minHeight = '';
+    var h = play.offsetHeight;
+    if (h > 0) g.playMinRatio = h / Math.max(1, window.innerHeight);
+    play.style.minHeight = h + 'px';
+  } else if (g.playMinRatio) {
+    play.style.minHeight = Math.round(g.playMinRatio * window.innerHeight) + 'px';
+  } else {
+    play.style.minHeight = '';
+  }
+}
 function fitGameHeights() {
   var gEl = document.getElementById('gLog');
   if (gEl) gEl.style.removeProperty('max-height');
   fitGameInfoHeight();
+  fitGamePortraitPlay();
 }
 
 function renderFires() {
@@ -5177,6 +5196,7 @@ window.addEventListener('resize', function () {
   if (document.querySelector('.game')) fitGameHeights();
   if (G && G.mode === 'daily' && dailyHas('wind')) { G.dailyWindPos = null; if (G.phase === 'player') renderAll(); }
 });
+
 
 
 
