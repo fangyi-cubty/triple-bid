@@ -491,6 +491,34 @@ body.light .calCell{background:#fff;border-color:#d8d1ec;color:#3a3358}
   .game .play.has-opts.four .downBtn{grid-column:auto}
 }
 
+
+/* ---------- 每日挑战 · 难度选择：上下两张大卡片 ---------- */
+.dailyDiffStack{display:flex;flex-direction:column;gap:12px;height:66vh;height:66dvh;margin-top:4px}
+.dailyDiffCard{flex:1 1 0;min-height:0;width:100%;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:clamp(4px,1vh,8px);text-align:left;padding:clamp(8px,2vh,16px) clamp(10px,2vw,18px);border-radius:16px;border:1px solid var(--line);background:var(--panel);color:#ece9fb;font-size:clamp(11px,1.9vh,13px);line-height:1.5;overflow-y:auto;cursor:pointer}
+.dailyDiffCard.hard{border-color:#8d4e61;background:linear-gradient(135deg,#301c2b,#281a30)}
+.dailyDiffCard:hover{border-color:var(--gold)}
+.ddHead{display:flex;align-items:center;gap:8px;flex:none}
+.ddHead b{font-size:clamp(16px,2.6vh,20px)}
+.ddIcon{font-size:clamp(22px,3.5vh,30px);line-height:1}
+.ddSub{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.ddFacts{display:flex;flex-wrap:wrap;gap:4px 12px;color:#cfc9f0;flex:none}
+.ddFx{color:#a8e6c0;flex:none}
+.ddFx b{color:var(--goldT)}
+.ddNote{color:var(--muted);font-size:11.5px}
+.ddReward{color:var(--gold);font-weight:700;flex:none}
+body.light .dailyDiffCard{background:#fff;border-color:#d8d1ec;color:#2a2540}
+body.light .dailyDiffCard.hard{background:linear-gradient(135deg,#fff1f5,#f4ebff);border-color:#d9a5b4}
+
+/* ---------- 街机道具：槽位外圈白色倒计时环 ---------- */
+.itemSlot::before{content:'';position:absolute;inset:-5px;border-radius:50%;background:conic-gradient(#fff var(--ring,0deg),rgba(255,255,255,.14) 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));display:none;pointer-events:none;z-index:3}
+.itemSlot.ringing::before{display:block}
+
+/* ---------- 宝石品质色：D白 / C绿 / B蓝 / A紫 / S金 ---------- */
+.gq-D{--gqcol:#ffffff}.gq-C{--gqcol:#5bd66d}.gq-B{--gqcol:#5aa9ff}.gq-A{--gqcol:#b28cff}.gq-S{--gqcol:#f5c451}
+.gemDrawName{font-weight:700;line-height:1.65}
+.gemDrawName.gq-D{color:#fff;text-shadow:0 0 2px rgba(0,0,0,.5)}.gemDrawName.gq-C{color:#5bd66d}.gemDrawName.gq-B{color:#5aa9ff}.gemDrawName.gq-A{color:#b28cff}.gemDrawName.gq-S{color:#f5c451}
+.gemDrawList{margin-top:8px}
+.spItem.gq-D{border-color:#fff}.spItem.gq-C{border-color:#5bd66d}.spItem.gq-B{border-color:#5aa9ff}.spItem.gq-A{border-color:#b28cff}.spItem.gq-S{border-color:#f5c451}
 </style>
 </head>
 <body>
@@ -518,6 +546,7 @@ var DEFAULT_SAVE = {
   bestEasy: null,
   bestHard: null,
   pureMode: false,        // 纯净挑战开关（本局不启用商店升级）
+endlessTimedSec: 30,    // 「无尽-限时挑战」每手限时：10/15/20/30 秒
   pureBestEndless: 0,
   pureBestEasy: null,
   pureBestHard: null,
@@ -551,9 +580,7 @@ var DEFAULT_SAVE = {
   totalArcadeCoins: 0,     // 累计获得街机币
   bestArcadeCoins: 0,      // 单局最多街机币
   records: {},             // 各模式排行榜记录（每模式最多 30 条，含日期）
-  pauseCharges: 2,         // 完整暂停次数（每 6 小时刷新回 2 次）
-  pauseRechargeAt: 0,      // 下次刷新的时间戳
-  resume: null,            // 「保存退出」的上次存档
+      resume: null,            // 「保存退出」的上次存档
   dailyFirst: {},          // 每个模式 / 街机场次当天是否已拿过首次奖励
   surpriseUnlocked: false, // 街机商店「惊喜道具」永久解锁（第 4 个道具槽）
   npcSeen: {},             // 图鉴：各 NPC 遇到次数
@@ -659,6 +686,12 @@ var SPECIALS = [
     ]
   },
   {
+    id: 'endlessTimed', name: '⏱️ 无尽-限时挑战',
+    tiers: [
+      { cost: 20, line: '解锁后可选每手限时 10/15/20/30 秒；限时越短，勋章加成越高' }
+    ]
+  },
+  {
     id: 'endlessRate', name: '无尽勋章倍率', noToggle: true,
     tiers: [
       { cost: 50, line: '5000 分后：1000 分 → 900 分 / 枚' },
@@ -682,6 +715,11 @@ var SPECIALS = [
     ]
   }
 ];
+
+var ENDLESS_TIMED_STEPS = [10, 15, 20, 30];
+var ENDLESS_TIMED_BOOST = { 10: 1.5, 15: 1.2, 20: 1.1, 30: 1.05 };
+function endlessTimedPick() { var s = Number(save.endlessTimedSec); return ENDLESS_TIMED_STEPS.indexOf(s) >= 0 ? s : 30; }
+function endlessTimedMult(sec) { return ENDLESS_TIMED_BOOST[sec] || 1; }
 
 function lvlOf(id) { return save.levels[id] || 0; }
 function isOnRaw(id) { return lvlOf(id) > 0 && save.enabled[id] !== false; }
@@ -957,6 +995,11 @@ function gemExpNeed(level) {
   return 3000 + inc;
 }
 function gemLabel(gem) { var t = gemTypeOf(gem); return t.icon + ' ' + t.name + ' · ' + gemQ(gem).q; }
+function gemQClass(gem) { return 'gq-' + gemQ(gem).q; }
+function gemDrawAlert(title, list) {
+  var rows = list.map(function (gem) { return '<div class="gemDrawName ' + gemQClass(gem) + '">' + escapeHtml(gemLabel(gem)) + '</div>'; }).join('');
+  return uiCardDialog('<div class="uiMsg">' + escapeHtml(title) + '<div class="gemDrawList">' + rows + '</div></div>', [{ text: '好的' }]);
+}
 function gemFind(id) {
   var b = gemState().bag;
   for (var i = 0; i < b.length; i++) if (b[i].id === id) return b[i];
@@ -1053,7 +1096,7 @@ function gemAddExp(amount) {
   while (st.exp >= gemExpNeed(st.level)) {
     st.exp -= gemExpNeed(st.level);
     st.level += 1;
-    var med = st.level * 2 + 6;
+var med = st.level + 6;
     save.medals += med;
     ups.push({ level: st.level, medals: med });
   }
@@ -1105,7 +1148,7 @@ function uiAlert(msg) {
 function uiConfirm(msg, okText, cancelText) {
   return uiCardDialog('<div class="uiMsg">' + escapeHtml(String(msg)).replace(/\n/g, '<br>') + '</div>', [{ text: okText || '确定' }, { text: cancelText || '取消', ghost: true }]).then(function (i) { return i === 0; });
 }
-var EN_MAP = {"15 的倍数":"Multiples of 15","连续 4 次达成 15 的倍数 → 等级 +2":"Reach a multiple of 15 four times in a row → Level +2","连续 4 次 → 连续 3 次":"4 times in a row → 3 times in a row","连续 3 次 → 连续 2 次（每次达成 +2 级）":"3 times in a row → 2 times in a row (+2 Levels each time)","111 的倍数":"Multiples of 111","你出价达到 111 的倍数 → 等级 +1":"Your bid reaches a multiple of 111 → Level +1","NPC 出价达到 111 的倍数，也能帮你升 1 级":"An NPC's bid reaching a multiple of 111 also gives you +1 Level","价格里出现 3 个连续相同数字（如 111、1000）也 +1 级":"3 identical consecutive digits in the price (e.g. 111, 1000) also gives +1 Level","60 的倍数":"Multiples of 60","达成 60 的倍数 → 下一轮额外 NPC 出价 100":"Reach a multiple of 60 → next round gets an extra NPC bid of 100","出价 100 → 200":"Bid 100 → 200","出价 200 → 300":"Bid 200 → 300","出价 300 → 400":"Bid 300 → 400","尾数 0":"Ending digit 0","每局 1 次「尾数为 0 但不是 3 的倍数」免疫失败":"Once per game, immune to failure when the price ends in 0 but is not a multiple of 3","免疫次数 1 → 2":"Immunities 1 → 2","免疫次数 2 → 3":"Immunities 2 → 3","免疫次数 3 → 4":"Immunities 3 → 4","尾数 1":"Ending digit 1","尾数为 1 → 下一位 NPC 的最小或最大出价范围 +11%":"Ending in 1 → next NPC's minimum or maximum bid range +11%","大老板概率":"Boss Chance","大老板概率 10% → 12.5%":"Boss Chance 10% → 12.5%","17.5% → 20%（满级）":"17.5% → 20% (max level)","热心肠概率":"Kindness Chance","NPC 帮忙升级概率 +2.5%（30%/15% → 32.5%/17.5%）":"NPC help level-up chance +2.5% (30%/15% → 32.5%/17.5%)","+2.5%（→ 40%/25%，满级）":"+2.5% (→ 40%/25%, max level)","无尽勋章倍率":"Endless Medal Rate","5000 分后：1000 分 → 900 分 / 枚":"After 5000 points: 1000 points → 900 points / Medal","900 分 → 820 分 / 枚":"900 points → 820 points / Medal","820 分 → 750 分 / 枚":"820 points → 750 points / Medal","初始价格":"Starting Price","每 10 勋章：初始价格 +10 元（无上限，仅经典无尽生效）":"Every 10 Medals: Starting Price +10 $ (no limit, Classic Endless only)","初始等级":"Starting Level","初始等级 1 → 2（仅经典无尽生效）":"Starting Level 1 → 2 (Classic Endless only)","2 → 3（仅经典无尽）":"2 → 3 (Classic Endless only)","3 → 4（仅经典无尽）":"3 → 4 (Classic Endless only)","4 → 5（仅经典无尽）":"4 → 5 (Classic Endless only)","竞拍者":"Bidder","最常见的普通竞拍者，出价范围跟着你的等级和当前价格走。":"The most common ordinary bidder; their bid range follows your Level and the current price.","名字后面的编号只是出场顺序，不代表实力。":"The number after a name is just their order of appearance, not their strength.","大老板":"Boss","出手阔绰：最高能出到普通范围的两倍；你等级到 20 后，他偶尔还会给你出难题。":"Big spender: can bid up to twice the normal range; once you reach Level 20, they'll occasionally throw you a tough one too.","心情好的时候，还会顺手帮你升一级。":"When in a good mood, they'll also give you a free level-up.","穷光蛋":"Pauper","等级到 20 后才有机会遇到，只加 1~9 元。":"Only appears once you reach Level 20, and adds just 1~9 $.","别嫌少，说不定正好帮你凑成 3 的倍数。":"Don't scoff at the small amount—it might be just what you need to reach a multiple of 3.","大富豪":"Tycoon","等级到 30 后才会现身：出价是普通人的 5 倍，还会让接下来 3 轮全是大老板。":"Only shows up at Level 30: bids 5 times as much as an ordinary bidder, and makes the next 3 rounds all Bosses.","他从不吐槽自己的钱包。":"He never complains about his own wallet.","60倍贵宾":"VIP 60","买了「60 的倍数」后，你打出 60 的倍数就会招来的额外客人，下一轮白送一笔出价。":"An extra guest attracted when you hit a multiple of 60 after buying “Multiples of 60”; gives you a free bid next round.","名字里的 60 只是入场券，面额看你的升级等级。":"The 60 in the name is just the entry ticket; the amount depends on your upgrade level.","大胖":"Big Guy","只在星期四出现，每局最多来一次，固定加 50 元。":"Only appears on Thursdays, at most once per game, and always adds 50 $.","“今天疯狂星期四，v你50！”":"“It's Crazy Thursday today—V me 50!”","阿飘":"Ghostie","分数到 5000 后才有的低概率客人。出价和价格都乘 10000 显示成「冥币」，其实加的还是正常价。":"A rare guest that only appears after you reach 5000 points. Bids and prices are multiplied by 10000 and shown as “hell money”, but the amount actually added is still normal.","它加的是冥币，你付的是人民币。":"It adds hell money, but you pay in RMB.","夜猫子":"Night Owl","只在半夜 0 点到 6 点出现，出价大约是普通竞拍者的 2/3。":"Only appears between midnight and 6 AM; bids about 2/3 as much as an ordinary bidder.","“这么晚了还在拍卖？早点睡吧~”":"“Still bidding at this hour? Go to bed early~”","小精灵":"Fairy","只要你的等级低于分数÷150，就有 1% 的概率来串门。不出价，直接送你 1 级。":"As long as your Level is below Score ÷ 150, she has a 1% chance to drop by. She doesn't bid; she just gives you 1 Level.","做好事不留名，只留一句「加油哦」。":"She does good deeds without leaving her name, only the words “Keep it up!”","喊得够大声，NPC 也不好意思不帮。":"Shout loud enough, and even the NPCs will feel too embarrassed not to help.","鞭炮一响，错误选项全没。":"One firecracker pop, and all the wrong options vanish.","穿上西装，连钱包都自动鼓起来。":"Put on a suit, and even your wallet puffs up on its own.","一口下去，血条续上。":"One sip and your health bar is replenished.","别问为什么高亮，问就是手机真好用。":"Don't ask why it's highlighted—just accept that the phone is really handy.","按掉闹钟，时间也一起按住了。":"Press off the alarm, and time is held still too.","签之前记得看清楚小字。":"Read the fine print carefully before signing.","名字越长，死机越快。":"The longer the name, the faster it crashes.","红玉":"Ruby","整十数字安全：价格个位是 0 时，就算不是 3 的倍数也不会失败，还升 1 级。":"Whole tens are safe: when the price ends in 0, you won't fail even if it's not a multiple of 3—and you gain 1 Level.","红玉护体，逢十就行。":"Ruby protects you: tens are always fine.","翡翠":"Emerald","自动生长：轮到你思考时，每 3 秒价格自己涨一点；无尽冲分里最多涨 3 次。":"Auto-grow: while it's your turn to think, the price rises a little every 3 seconds; in Endless Score it can rise at most 3 times.","你不喊价，它替你喊。":"You don't bid—it bids for you.","黄金":"Gold","选项 +3 个（共 8 个），出价范围翻倍。":"Options +3 (8 total); bid range doubled.","连选项都透着一股贵气。":"Even the options look expensive.","火Boss":"Fire Boss","火苗每 2 秒冒一个，点一下就能扑灭；同屏火苗达到 3 个时，时间流速 ×2。":"A flame appears every 2 seconds; tap one to put it out. When 3 flames are on screen, time speed ×2.","火气越大，时间跑得越快。":"The more flames, the faster time runs.","水Boss":"Water Boss","每轮最多 2 个选项会被水淹掉（💧），不能点。":"Each round, up to 2 options get flooded (💧) and can't be tapped.","水能载舟，也能淹选项。":"Water can carry a boat—and flood your options.","风Boss":"Wind Boss","选项被吹得四散开来，位置会乱跑。":"Options get blown all over the place and keep moving around.","看准了再点，别被风吹跑。":"Look carefully before tapping—don't get blown away.","鬼Boss":"Ghost Boss","倒计时的高位被挡住，只露出最后一位和十分位（比如 ?3.5 秒）。":"The leading digits of the countdown are covered, leaving only the last digit and the tenths place (e.g. ?3.5 seconds).","看不清就凭感觉吧。":"Can't see it clearly? Go with your gut.","全大老板":"All Bosses","所有 NPC 都是大老板，出手比平时阔绰得多。":"All NPCs are Bosses and bid far more generously than usual.","今天老板们包场了。":"The bosses have booked the whole place today.","紫晶":"Amethyst","3 的倍数危险：价格是 3 的倍数反而会失败，要躲开 3 的倍数。":"Multiples of 3 are dangerous: a price that's a multiple of 3 makes you fail, so avoid multiples of 3.","紫晶一亮，三的倍数就不受欢迎了。":"When Amethyst lights up, multiples of three are no longer welcome.","珍珠":"Pearl","海浪：选项不再按从小到大排列，而是随机顺序。":"Wave: Options are no longer sorted from lowest to highest but appear in random order.","浪来了，顺序也乱了。":"The wave rolls in, and the order gets scrambled.","琥珀":"Amber","远古：只会出现竞拍者和大老板，其他 NPC 都不会来。":"Ancient: Only Bidders and Bosses appear; no other NPCs show up.","琥珀里封着远古的拍卖场。":"An ancient auction house is sealed inside the amber.","无尽冲分":"Endless Score","限时冲分":"Time Attack","计时目标":"Timed Target","钻石":"Diamond","水晶":"Sapphire","日光石":"Sunstone","月光石":"Moonstone","好的":"OK","确定":"Confirm","取消":"Cancel","一":"Mon","三":"Wed","十":"Ten","3000 的倍数！升十级！":"Multiple of 3000! Level +10!","300 的倍数！升三级！":"Multiple of 300! Level +3!","30 的倍数！升一级！":"Multiple of 30! Level +1!","新手场":"Novice Arena","高手场":"Veteran Arena","专家场":"Expert Arena","大师场":"Master Arena","极限场":"Extreme Arena","升级号召":"Upgrade Call","20 秒内 NPC 升级概率提升至 80%":"For 20 seconds, NPC level-up chance increases to 80%","鞭炮":"Firecrackers","炸掉错误选项；全错则跳过本轮重新生成":"Blasts away wrong options; if all are wrong, skips this round and regenerates options","西装":"Suit","30 秒内所有 NPC 变成大老板；下一手立刻遇到一位大富豪":"For 30 seconds, all NPCs become Bosses; you'll meet a Tycoon right away on the next hand.","矿泉水":"Mineral Water","回复 1 点血量":"Restore 1 HP","手机":"Phone","30 秒内高亮能达成 30 倍数的选项":"For 30 seconds, highlights options that can reach a multiple of 30","闹钟":"Alarm Clock","暂停街机主倒计时 + 极限场每手倒计时 20 秒":"Pauses the main Arcade countdown and the Extreme Challenge per-hand countdown for 20 seconds","魔鬼交易":"Devil's Deal","接下来 10 手：NPC 出价与升级级数 ×2，但时间流速 ×1.8":"Next 10 hands: NPC bids and level-up gains ×2, but time speed ×1.8","超级全自动出价机器人3000":"Super Auto-Bid Robot 3000","40 秒内：选项出现 5 秒后自动替你出价（这手不算升级）；碰到只能「等级 −1」就死机，等你手动出手":"For 40 seconds: automatically bids for you 5 seconds after options appear (this hand doesn't count as a level-up); if the only option is \"Level −1\", it crashes and waits for you to act manually","街机币不足（门票":"Not enough Arcade Coins (ticket","币）":"coins)","今日 3 次购票机会用完了：花 1 勋章换 3 次额外机会":"All 3 ticket purchase chances for today are used up: spend 1 Medal for 3 extra chances.","上次有一局没打完，是否继续上次存档？":"Your last run wasn't finished. Continue from the last save?","继续":"Continue","放弃":"Give Up","没有":"You don't have a","的门票，先去买一张。":"ticket—buy one first.","💥 膨胀模式：初始 5000 元 · Lv.25 · 无商店加成":"💥 Bloat Mode: Start with 5000 $ · Lv.25 · No shop bonuses","🧪 沙盒模式开始！初始等级":"🧪 Sandbox Mode started! Starting Level","个选项":"options","，每题限时":", time limit per question","秒":"s","，无时间限制":", no time limit","🔥 极限挑战！初始 333 元、Lv.3 —— 每手动态倒计时，超时即败！":"🔥 Extreme Challenge! Start with 333 $, Lv.3 — dynamic countdown every hand; timeout means defeat!","🎮 街机模式 ·":"🎮 Arcade Mode ·","开始！初始 10 元、Lv.":"begins! Start with 10 $, Lv.","—— 限时":"— time limit","分钟，❤️":"min, ❤️","血，撑到最后挣街机币！":"HP — survive to the end to earn Arcade Coins!","💎 宝石拍卖开始！":"💎 Gem Auction started!","📅 每日挑战开始！种子":"📅 Daily Challenge started! Seed","♾️ 经典无尽开始！向更高的价格前进吧。":"♾️ Classic Endless started! Onward to higher prices!","⏱️ 计时目标":"⏱️ Timed Target","元 —— 尽快达到目标！":"$ — reach the target as fast as you can!","🕊️ 纯净局：本局成绩将记入「纯净得分」":"🕊️ Pure run: this run's score will be recorded in \"Pure Score\".","♾️ 经典无尽":"♾️ Classic Endless","💥 膨胀模式":"💥 Bloat Mode","🧪 沙盒模式":"🧪 Sandbox Mode","🔥 极限挑战":"🔥 Extreme Challenge","💎 宝石拍卖":"💎 Gem Auction","📅 每日挑战 ·":"📅 Daily Challenge ·","⏱️ 计时目标 ·":"⏱️ Timed Target ·","简单 3333":"Easy 3333","困难 9999":"Hard 9999","第":"Round","轮":"","等级 −":"Level −","（选项也全部 −":"(all options also −","得分":"Score","（含奖励 +":"(including bonus +","🔮 紫晶：价格不能是 3 的倍数":"🔮 Amethyst: The price can't be a multiple of 3","💡 价格必须是 3 的倍数才能继续":"💡 The price must be a multiple of 3 to continue","· 每题限时":"· Time limit per question","· 无时间限制":"· No time limit","分钟 ·":"min ·","💥 死机了！等你手动完成这一手…":"💥 Crashed! Waiting for you to finish this hand manually…","上限":"Limit","个":"","· 时间 ×2":"· Time ×2","· 满 3 个时间 ×2":"· Time ×2 at 3 flames","· 点🔥扑灭":"· Tap 🔥 to put out","title=\"惊喜道具 ·":"title=\"Surprise Item ·","📢 使用升级号召！20 秒内 NPC 升级概率 80%":"📢 Upgrade Call used! For 20 seconds, NPC level-up chance 80%","👔 使用西装！30 秒内所有 NPC 都变成大老板，下一手还会遇到大富豪！":"👔 Suit used! For 30 seconds, all NPCs become Bosses, and you'll meet a Tycoon on the next hand!","📱 使用手机！30 秒内高亮所有能达成 30 倍数的选项！":"📱 Phone used! For 30 seconds, all options that can reach a multiple of 30 are highlighted!","💧 血量已满，无需使用矿泉水！":"💧 HP is full, no need to use mineral water!","💧 使用矿泉水！回复 1 点血量！":"💧 Mineral water used! Restore 1 HP!","⏰ 使用闹钟！街机主倒计时和极限场每手倒计时暂停 20 秒！":"⏰ Alarm clock used! The main Arcade countdown and the Extreme Challenge per-hand countdown are paused for 20 seconds!","😈 签下魔鬼交易！接下来 10 手：NPC 出价与升级 ×2，时间流速 ×1.8！":"😈 Devil's deal signed! For the next 10 hands: NPC bids and level-ups ×2, time speed ×1.8!","🤖 启动超级全自动出价机器人3000！40 秒内，选项出现 5 秒后会自动帮你出价。":"🤖 Super Auto-Bid Robot 3000 activated! For 40 seconds, it will automatically bid for you 5 seconds after options appear.","🧨 使用鞭炮！所有选项都错误，跳过本轮重新生成选项":"🧨 Firecrackers used! All options are wrong; skipping this round and regenerating options","鞭炮无法使用：所有选项都是正确的！":"Firecrackers can't be used: all options are correct!","🧨 使用鞭炮！炸掉了":"🧨 Firecrackers used! Blasted away","个错误选项！":"wrong options!","元":" $","（免费）":"(Free)","（5 勋章）":"(5 Medals)","（这手真漂亮！）":"(What a great hand!)","（厉害啊，你算得真快）":"(Impressive, you calculate so fast)","（啧，有点东西）":"(Tsk, you've got some skill)","（我是不是该收手了……）":"(Maybe I should stop while I'm ahead...)","（漂亮！再来！）":"(Nice! Again!)","（唉，我的钱包…）":"(Sigh, my wallet...)","（再涨下去我可得喝西北风了）":"(Any higher and I'll be starving!)","（钱包在滴血…但我不服）":"(My wallet is bleeding... but I won't give up)","（这样就升级了！）":"(And that's a level up!)","（嘿，顺手帮你一把！）":"(Hey, I'll lend you a hand!)","（送个人情——升级！）":"(A favor for you — level up!)","（这波我帮你凑了！）":"(I'll chip in for this one!)","漂亮！":"Nice!","漂亮～":"Nice~","干得漂亮！":"Well done!","起飞咯！":"Blast off!","这波不亏！":"That's a win!","🧚 小精灵：看你这么努力，送你 1 级吧～（等级 +1）":"🧚 Fairy: You work so hard, have 1 level on me~ (Level +1)","🧚 小精灵：嘿咻！好心的我帮你升 1 级～（等级 +1）":"🧚 Fairy: Heave-ho! I'm feeling kind and giving you 1 level~ (Level +1)","🧚 小精灵：路过送温暖～等级 +1，加油哦！":"🧚 Fairy: Just passing by with some warmth~ Level +1, keep it up!","🤑 大富豪：大手一挥，加":"🤑 Tycoon: Waves a hand and adds","元！→":"$! →","🤑 大富豪：这点小钱，加":"🤑 Tycoon: This is pocket change, adds","大胖：今天疯狂星期四，v你50！→":"Big Guy: It's Crazy Thursday today, here's 50 from me! →","👻 阿飘：我加":"👻 Ghostie: I'll add","冥币！→":"hell money! →","冥币":"hell money","👻 阿飘：飘着加":"👻 Ghostie: Floats in and adds","：我加":": I'll add","：再加":": Adding","块！→":"bucks! →","元加上！→":"$ added! →","：咬咬牙，加":": Grits teeth and adds","元，我跟！→":"$, I'm in! →","（不是 3 的倍数啊…不过尾数是 0 呢，那下不为例吧！）":"(Not a multiple of 3... but it ends in 0, so I'll let it slide this time!)","（这么晚了还在拍卖？早点睡吧~）":"(Auctioning this late? Go to bed early~)","🤑 大富豪一挥手：「接下来 3 轮，全场的竞拍者都是大老板！」":"🤑 The Tycoon waves a hand: \"For the next 3 rounds, every bidder here is a Boss!\"","✨ NPC 触发了 111 倍效果！等级 +":"✨ An NPC triggered a 111× effect! Level +","🆕 新客人解锁：穷光蛋（只加 1~9 元）":"🆕 New guest unlocked: Pauper (only adds 1~9 $)","⏰ 拍卖时间到！恭喜成交！":"⏰ Auction time's up! Congratulations on the deal!","好慢啊……":"So slow...","好无聊，算了不想买了":"So boring, never mind, I don't want to buy","等得花儿都谢了……":"I've been waiting forever...","大老板：「要是你接下来的":"Boss: \"If in your next","手内，每手都能在 10 秒倒计时结束前出价，我就再奖励你升":"hands, you bid before the 10-second countdown ends each hand, I'll reward you with","级！」":"levels!\"","大老板：「要是你能在接下来的":"Boss: \"If you can, in your next","手内主动升级":"hands, voluntarily level up","次，我就再奖励你":"times, I'll reward you","元！」":"$!\"","大老板：「我注意到有小偷溜进了拍卖场！接下来出价的人里，要是谁报的价对不上号，立刻点「抓住小偷」！奖励等级 ×1.1（向上取整）！」":"Boss: \"I noticed a thief slipped into the Auction House! Among the next bidders, if anyone's bid doesn't match, click \"Catch the Thief\" right away! Reward: Level ×1.1 (rounded up)!\"","⏳ 10 秒倒计时到！大老板的要求失败……":"⏳ 10-second countdown over! The Boss's request failed...","秒到！❤️ 血量 −1（剩":"seconds up! ❤️ HP −1 (remaining","💔 血量耗尽……":"💔 HP depleted...","刷新选项，重新计时":"Refreshing options, restarting timer:","秒后自动出价":"seconds until auto-bid","🤖 死机了！遇到只能「等级 −1」的情况，机器人卡住了……直到你手动完成本次出价。":"🤖 Crashed! When the only option is \"Level −1\", the robot gets stuck... until you complete this bid manually.","手，每手 10 秒内出价完成 → 奖励升":"hands, complete a bid within 10 seconds each hand → reward:","次 → 奖励":"times → reward","手":"hands","🕵️ 抓到小偷了！等级":"🕵️ Caught the thief! Level","（×1.1 向上取整）":"(×1.1 rounded up)","😓 抓错人了……大老板摆了摆手。":"😓 Wrong person... the Boss waved it off.","💚 翡翠自动涨价 +":"💚 Emerald auto price increase +","元 →":"$ →","你出价 +":"You bid +","元（不是 3 的倍数！）":"$ (not a multiple of 3!)","❤️ 血量 −1（剩":"❤️ HP −1 (remaining","竞拍者1：唉？怎么回事？该认真点了！":"Bidder 1: Huh? What's going on? Time to get serious!","元（失败！不是 3 的倍数）":"$ (Failed! Not a multiple of 3)","竞拍者1：啊哦，这个数字不太好呢":"Bidder 1: Uh-oh, this number isn't so great","竞拍者2：哎呀，我先溜了":"Bidder 2: Oops, I'm outta here","竞拍者3：很抱歉，下次再试试吧！":"Bidder 3: Sorry, better luck next time!","⏰ 时间到！":"⏰ Time's up!","不是 3 的倍数……":"is not a multiple of 3...","💖 作弊：免费复活（不限次数）":"💖 Cheat: Free Revive (unlimited)","💖 复活（免费）":"💖 Revive (Free)","💖 复活（5 勋章）":"💖 Revive (5 Medals)","复活后回到出价前，重新开始这一手。":"After reviving, you return to before your bid and restart this hand.","勋章":"Medals","💖 作弊复活！回到出价前（免费 · 不限次数）":"💖 Cheat: Free Revive! Back to before your bid (free · unlimited)","💖 消耗 5 勋章复活！回到出价前（剩余":"💖 Revive for 5 Medals! Back to before your bid (remaining","勋章）":"Medals)","🤖 滴！已自动为您出价 +":"🤖 Beep! Auto-bid placed for you +","🛡 尾数 0 护盾生效！免于失败（本局剩":"🛡 Last digit 0 Shield activated! Failure avoided (remaining this run:","次）":"times)","❤️ 红玉触发！整十数字，安全通过！":"❤️ Ruby triggered! Multiple of 10, safe pass!","✨ 15 的倍数！连击":"✨ Multiple of 15! Combo","15 的倍数连击中断":"Multiple of 15 combo broken","三个连续相同数字":"Three consecutive identical digits","❤️ 红玉触发！整十数字，等级 +":"❤️ Ruby triggered! Multiple of 10, Level +","🎉 紫晶命中！等级 +":"🎉 Amethyst hit! Level +","✨ 15 的倍数连击达成！等级 +":"✨ Multiple of 15 combo achieved! Level +","！等级 +":"! Level +","🎁 60 的倍数！下一轮将有额外 NPC 出价":"🎁 Multiple of 60! Next round, an extra NPC will bid","⏳ 倒计时挑战完成！等级 +":"⏳ Countdown challenge complete! Level +","⏳ 倒计时挑战：还剩":"⏳ Countdown challenge: remaining","手（完成奖励升":"hands (completion reward: Level +","级）":")","💪 大老板的要求达成！奖励":"💪 Boss's request fulfilled! Reward","💪 大老板的要求没达成（升级":"💪 Boss's request not completed (Level-ups","🕵️ 小偷趁你出价溜走了……大老板叹了口气。":"🕵️ The thief slipped away while you were bidding... The Boss sighed.","🕵️ 没抓到小偷……大老板摇了摇头。":"🕵️ The thief got away... The Boss shook his head.","本局结束":"Run Ended","挑战成功！":"Challenge Complete!","失败！":"Failed!","时间到！":"Time's Up!","达成目标！":"Goal Reached!","分 ÷":"pts ÷","时间耗尽":"Time Expired","血量耗尽":"Health Depleted","秒 · 本种子最高":"s · Seed best","% · 本种子最高":"% · Seed best","· 成绩":"· Score","❤️ 血量耗尽……":"❤️ Health depleted...","不是 3 的倍数…… 下次算准一点！":"is not a multiple of 3... Calculate more carefully next time!","困难":"Hard","简单":"Easy","还没到这一天呢。":"That day hasn't arrived yet.","这一天的挑战已经全部完成啦 ⭐":"All challenges for this day are complete ⭐","补票需要 1 枚勋章。":"A makeup ticket costs 1 Medal.","消耗 1 枚勋章，补票进入":"Spend 1 Medal and use a makeup ticket to enter","的过去挑战？":"'s past challenge?","补票进入":"Use Makeup Ticket","· 今天":"· Today","· 过去":"· Past","元 · 最高":"$ · Best","枚":"medals","用时":"Time","分":"pts","成功":"Success","未达成":"Not Achieved","自定义种子需要 9 位以上（8 位数字是每日日期种子）。":"Custom seeds must be at least 9 characters (8 digits are daily date seeds).","· 选择玩法":"· Choose Mode","选择难度":"Select Difficulty","元 Lv.":"$ Lv.","· 目标":"· Target","元 · Lv.":"$ · Lv.","元 · 限时":"$ · Time Limit","秒 · 最高":"s · Best","无":"None","年":"/","日":"Sun","二":"Tue","四":"Thu","五":"Fri","六":"Sat","这一天已经全部完成啦 ⭐":"All challenges for this day are complete ⭐","🔨 拍卖官：到顶了！各位还有更高的吗？……没有，成交！":"🔨 Auctioneer: Top bid! Any higher? ... No? Sold!","🔨 拍卖官：这位贵客收手了——成交！":"🔨 Auctioneer: This guest has stopped bidding—sold!","💔 不是 3 的倍数 —— NPC 纷纷弃权，你只好自己买下这颗宝石。":"💔 Not a multiple of 3 — the NPCs all dropped out, so you had to buy this gem yourself.","元 → 批发市场声望经验 +":"$ → Wholesale Prestige EXP +","· 勋章 +":"· Medals +","颗 · 勋章":"gems · Medals","还没到捡漏时间":"Bargain Hunt not ready yet","捡漏":"Bargain Hunt","首次免费":"First time free","12 勋章":"12 Medals","首次十连抽（免费）":"First 10-Pull (Free)","普通十连抽（12 勋章）":"Standard 10-Pull (12 Medals)","捡漏获得：":"Bargain Hunt reward:","勋章不足 12。":"Not enough Medals (need 12).","普通十连抽：":"Standard 10-Pull:","勋章不足 15。":"Not enough Medals (need 15).","特定十连抽：":"Featured 10-Pull:","· 拍卖上限":"· Auction Cap","直接卖掉：+":"Sell now: +","声望":"Prestige","声望升级！":"Prestige Level Up!","（勋章 +":"(Medals +","· 用":"· Used","分 ｜ 🕊️ 纯净":"pts ｜ 🕊️ Pure","· 最高":"· Best","｜ 🕊️ 纯净":"｜ 🕊️ Pure","｜ 最高分":"｜ High Score","次 ｜ 额外机会":"times ｜ Extra Chances","次":"times","分钟 · 初始 Lv.":"min · Starting Lv.","· ❤️ 血量":"· ❤️ Health","· 街机币 ×":"· Arcade Coins ×","· 门票":"· Ticket","币":"Coins","免费":"Free","· ⏳ 每手":"· ⏳ Per Hand","秒 · 等级 −":"s · Level −","（免门票）":"(No Ticket Needed)","未选择":"None selected","勋章不足 1 枚。":"Not enough Medals (need 1).","｜ 有 ×":"｜ Have ×","✓ 已选（点掉取消）":"✓ Selected (click to deselect)","选入带入":"Select to Bring","已永久解锁":"Permanently Unlocked","街机币不足 30。":"Not enough Arcade Coins (need 30).","街机币不足。":"Not enough Arcade Coins.","最多只选 3 种道具带入游戏。":"You can bring at most 3 items into the game.","街机币不足 10。":"Not enough Arcade Coins (need 10).","开启中":"On","关闭":"Off","关闭纯净挑战":"Turn Off Pure Challenge","开启纯净挑战":"Turn On Pure Challenge","未解锁":"Not Unlocked","✓ 已达成":"✓ Achieved","关闭效果":"Disable Effect","开启效果":"Enable Effect","· 🕊️纯净":"· 🕊️Pure","🕊️ 纯净无尽":"🕊️ Pure Endless","⏱️ 计时·简单":"⏱️ Timed · Easy","⏱️ 计时·困难":"⏱️ Timed · Hard","🎮 街机模式":"🎮 Arcade Mode","局 · 累计获得勋章":"games · Total Medals Earned","枚 · 累计消费":"Medals · Total Spent","等轮到你出价时再保存（现在 NPC 正在行动）。":"Wait until it's your turn to bid before saving (NPCs are acting now).","💾 已读取上次存档，继续这一局！":"💾 Loaded your last save. Continuing this run!","初入拍卖":"Auction Rookie","经典无尽达到 500 分":"Reach 500 points in Classic Endless","渐入佳境":"Getting the Hang of It","经典无尽达到 1000 分":"Reach 1000 points in Classic Endless","拍卖达人":"Auction Expert","经典无尽达到 2000 分":"Reach 2000 points in Classic Endless","拍卖大师":"Auction Master","经典无尽达到 3333 分":"Reach 3333 points in Classic Endless","拍卖传奇":"Auction Legend","经典无尽达到 6666 分":"Reach 6666 points in Classic Endless","计时起步":"Timed Start","达成「计时目标 · 简单」":"Complete “Timed Target · Easy”","计时新手":"Timed Novice","计时目标 · 简单：1000 秒内完成":"Timed Target · Easy: Finish within 1000 seconds","计时进阶":"Timed Target Advanced","计时目标 · 简单：600 秒内完成":"Timed Target · Easy: Finish within 600 seconds","计时高手":"Timed Target Expert","计时目标 · 简单：300 秒内完成":"Timed Target · Easy: Finish within 300 seconds","挑战者":"Challenger","达成「计时目标 · 困难」":"Complete \"Timed Target · Hard\"","挑战达人":"Challenge Expert","计时目标 · 困难：1500 秒内完成":"Timed Target · Hard: Finish within 1500 seconds","挑战大师":"Challenge Master","计时目标 · 困难：1000 秒内完成":"Timed Target · Hard: Finish within 1000 seconds","时间之神":"God of Time","计时目标 · 困难：800 秒内完成":"Timed Target · Hard: Finish within 800 seconds","街机初探":"Arcade Explorer","街机模式最高分达到 100":"Reach a high score of 100 in Arcade Mode","街机新手":"Arcade Novice","街机模式最高分达到 500":"Reach a high score of 500 in Arcade Mode","街机达人":"Arcade Expert","街机模式最高分达到 1000":"Reach a high score of 1000 in Arcade Mode","街机高手":"Arcade Master","街机模式最高分达到 2000":"Reach a high score of 2000 in Arcade Mode","街机传奇":"Arcade Legend","街机模式最高分达到 3333":"Reach a high score of 3333 in Arcade Mode","极限入门":"Extreme Beginner","极限挑战达到 500 分":"Reach 500 points in Extreme Challenge","极限挑战":"Extreme Challenge","极限挑战达到 999 分":"Reach 999 points in Extreme Challenge","极限王者":"Extreme Champion","极限挑战达到 1666 分":"Reach 1666 points in Extreme Challenge","极限传说":"Extreme Legend","极限挑战达到 2333 分":"Reach 2333 points in Extreme Challenge","极限神话":"Extreme Myth","极限挑战达到 3333 分":"Reach 3333 points in Extreme Challenge","三千之约":"The 3000 Pact","达成一次 3000 的倍数":"Reach a multiple of 3000 once","全能玩家":"All-Rounder","玩过全部模式：经典无尽 / 计时 / 极限 / 街机 / 沙盒":"Play all modes: Classic Endless / Timed Target / Extreme Challenge / Arcade Mode / Sandbox Mode","拍卖狂人":"Auction Maniac","累计成功出价 1000 次":"Place 1000 successful bids in total","执着的作弊者":"Persistent Cheater","自然解锁所有模式后，还打开了作弊的「开启全模式」":"After naturally unlocking all modes, turn on the cheat \"Unlock All Modes\" anyway","纯净之心":"Pure Heart","解锁 50% 的商店升级项后，再打出一局纯净成绩":"Unlock 50% of the shop upgrades, then complete a Pure run","秘密发现":"Secret Discovery","第一桶金":"First Pot of Gold","累计获得 10 枚勋章":"Earn a total of 10 Medals","勋章收藏家":"Medal Collector","累计获得 100 枚勋章":"Earn a total of 100 Medals","挥金如土":"Spendthrift","在商店累计消费 100 勋章":"Spend a total of 100 Medals in the shop","起死回生":"Back from the Dead","第一次用勋章复活":"Use Medals to revive for the first time","名侦探":"Master Detective","第一次抓住小偷":"Catch a thief for the first time","大老板的认可":"Boss's Approval","完成一次大老板的要求":"Complete a Boss's request once","尾数猎人":"Ending Digit Hunter","触发一次「尾数 1」加成":"Trigger the \"Ending digit 1\" bonus once","鞭炮大师":"Firecracker Master","鞭炮累计炸飞 15 个错误选项":"Use Firecrackers to blast away 15 wrong options in total","西装革履":"Suit and Tie","穿西装时，让 15 位大老板为你抬价":"While wearing the Suit, get 15 Bosses to raise the price for you","大富豪驾到":"Here Comes the Tycoon","累计遇见 3 位大富豪":"Meet 3 Tycoons in total","极限幸存":"Extreme Survivor","在「极限场」撑到时间耗尽通关":"Clear the \"Extreme Arena\" by surviving until time runs out","街机大亨":"Arcade Tycoon","累计获得 500 街机币":"Earn 500 Arcade Coins in total","一掷千金":"High Roller","单局获得 30 街机币":"Earn 30 Arcade Coins in a single run","矿泉水品鉴师":"Mineral Water Connoisseur","矿泉水累计回复 5 点血量":"Mineral Water restores 5 HP in total","时间管理":"Time Management","用闹钟把倒计时叫停满 60 秒":"Use the Alarm Clock to pause the countdown for 60 seconds in total","手机党":"Phone Addict","开着手机的成功出价凑够 5 次":"Make 5 successful bids while the Phone is active","号令天下":"Rallying Cry","号召期间，NPC 帮你凑成 5 次升级":"During Upgrade Call, get NPCs to help you achieve 5 level-ups","已达成":"Achieved","存档":"Save","（当前）":"(current)","切到存档":"Switch to Save","🌞 明亮模式":"🌞 Light Mode","🌙 黑夜模式":"🌙 Dark Mode","✨ 数字高亮：开":"✨ Number Highlight: On","数字高亮：关":"Number Highlight: Off","🤚 左撇子模式：开":"🤚 Left-Handed Mode: On","🤚 左撇子模式：关":"🤚 Left-Handed Mode: Off","🔓 开启全模式：开":"🔓 Unlock All Modes: On","🔓 开启全模式：关":"🔓 Unlock All Modes: Off","💖 无限免费复活：开":"💖 Unlimited Free Revives: On","💖 无限免费复活：关":"💖 Unlimited Free Revives: Off","✨ 高亮可升级选项：开":"✨ Highlight Upgradeable Options: On","✨ 高亮可升级选项：关":"✨ Highlight Upgradeable Options: Off","存档码无效，无法导入。":"Invalid save code. Unable to import.","用这段存档码覆盖当前存档？":"Overwrite the current save with this save code?","覆盖":"Overwrite","确定重置当前存档？勋章、解锁和最佳记录都会清空。":"Are you sure you want to reset the current save? Medals, unlocks, and best records will all be cleared.","重置":"Reset","不限时":"No time limit","⏸ 暂停":"⏸ Pause","当前价格":"Current price","生长后价格":"Price after growth","等级 −1（选项也全部 −1）":"Level −1 (all options also −1)","%\" title=\"点一下扑灭\">🔥":"%\" title=\"Click once to extinguish\">🔥","🛡 尾数 0 护盾：剩":"🛡 Last digit 0 Shield:","次（尾数为 0 但不是 3 的倍数时自动免疫）":"left (automatically immune when the price ends in 0 but is not a multiple of 3)","🎁 下一轮额外 NPC 将出价":"🎁 Next round, an extra NPC will bid","✨ 15 的倍数连击：":"✨ Multiples of 15 combo:","🧪 沙盒 ·":"🧪 Sandbox ·","🔥 极限挑战 · 动态倒计时":"🔥 Extreme Challenge · Dynamic Countdown","⏳ 出价限时":"⏳ Bid Time Limit","（超时 −1 血并刷新选项）":"(Timeout: −1 HP and options refresh)","💰 现在结束可得":"💰 End now to earn","街机币":"Arcade Coins","📢 升级号召生效：":"📢 Upgrade Call active:","👔 西装生效：":"👔 Suit active:","📱 手机生效：":"📱 Phone active:","⏰ 闹钟：倒计时暂停中":"⏰ Alarm Clock: Countdown paused","😈 魔鬼交易：剩":"😈 Devil's Deal:","手 · 时间流速 ×1.8":"hands left · time speed ×1.8","\">🤖 机器人：":"\">🤖 Robot:","秒 ·":"s ·","收手成交":"Close Deal","🔥 火苗":"🔥 Flames","继续结算":"Continue to Settlement","💖 复活":"💖 Revive","\" id=\"fSettle\">结算":"\" id=\"fSettle\">Settle","…竞拍者正在思考…":"…Bidders are thinking…","大老板的要求：":"Boss's Request:","还剩":"You have","级":"levels","剩下":"You have","大老板的提醒：":"Boss's Warning:","有人的报价对不上号就立刻点「抓住小偷」！剩":"If someone's bid doesn't match, click \"Catch the Thief\" right away! You have","🔍 抓住小偷":"🔍 Catch the Thief","💖 本局第一次失败：可以花":"💖 First failure this run: you can spend","5 勋章":"5 Medals","复活":"to revive","复活后回到出价前，重新选择。":"After reviving, you return to before your bid and choose again.","你现在有":"You now have","放弃这局":"Give Up This Run","⚠️ 作弊已开启 · 本局不结算成绩":"⚠️ Cheats enabled · This run will not be scored","🏅 获得勋章 +":"🏅 Medals earned +","（用时":"(Time","秒 · 按时间奖励）":"s · time-based reward)","🏅 安慰奖 +":"🏅 Consolation prize +","（未达成目标，但分数达到了":"(Target not reached, but score reached","没有勋章":"No Medals","（未达成目标）":"(Target not reached)","🏅 膨胀模式 · 获得勋章 +":"🏅 Bloat Mode · Medals earned +","分 · 已减少 60%）":"pts · reduced by 60%)","💥 膨胀模式 · 没有勋章":"💥 Bloat Mode · No Medals","（满 10000 分才有；最高":"(Requires 10000 points; best","分）":"points)","🧪 沙盒模式 · 不保留成绩":"🧪 Sandbox Mode · Scores are not saved","💰 获得街机币 +":"💰 Arcade Coins earned +","🎮 街机模式不结算勋章 —— 可到街机商店用 10 街机币换 1 枚勋章。":"🎮 Arcade Mode does not award Medals —— exchange 10 Arcade Coins for 1 Medal at the Arcade Shop.","分 ÷ 1000 × 3 · 极限挑战）":"pts ÷ 1000 × 3 · Extreme Challenge)","🏅 每日挑战成功 · 获得勋章 +":"🏅 Daily Challenge cleared · Medals earned +","枚）":"medals)","（未达成目标，进度":"(Target not reached, progress","（这个玩法不计勋章）":"(This mode does not award Medals)","🌟 今日首次游玩这一模式 · 本局奖励 ×1.5！":"🌟 First time playing this mode today · This run's rewards ×1.5!","最终等级 Lv.":"Final Level Lv.","剩余":"Time left","奖励分 +":"Bonus points +","🕊️ 纯净成绩（本局未开启商店升级）":"🕊️ Pure score (no Shop upgrades enabled this run)","返回街机大厅":"Back to Arcade Lobby","前往街机商店":"Go to Arcade Shop","再来一局":"Play Again","返回菜单":"Back to Menu","🏅 勋章商店":"🏅 Medal Shop","← 返回":"← Back","📅 每日挑战":"📅 Daily Challenge","🗓️ 日历":"🗓️ Calendar","种子":"Seed","目标":"Target","补票进入：1 勋章":"Ticket entry: 1 Medal","⭐ 这一天的简单和困难都通过了。":"⭐ Both Easy and Hard for this day are cleared.","已全部完成 ⭐":"All done ⭐","开始每日挑战":"Start Daily Challenge","\" maxlength=\"24\" placeholder=\"自定义种子（9 位以上）\" style=\"flex:1;min-width:0\">":"\" maxlength=\"24\" placeholder=\"Custom seed (9+ characters)\" style=\"flex:1;min-width:0\">","换种子":"Change Seed","🎲 随机种子":"🎲 Random Seed","🔒 先打一次今天的挑战，解锁自定义种子。":"🔒 Play today's challenge once to unlock custom seeds.","最近成绩":"Recent Results","初始":"Starting","效果：":"Effects:","元 · 有勋章":"$ · Medals awarded","每手限时思考 · 时间到结算":"Timed thinking each turn · Score settles when time runs out","限时":"Time limit","🔒 先通过这个难度的计时目标":"🔒 Clear Timed Target on this difficulty first","🗓️ 每日挑战日历":"🗓️ Daily Challenge Calendar","月":"","✓ 完成简单或困难 · ⭐ 两个难度都完成":"✓ Cleared Easy or Hard · ⭐ Cleared both difficulties","点过去的日期可以补票进入（1 勋章）。":"Tap a past date to buy a ticket and enter (1 Medal).","成交！":"Sold!","成交价":"Sale price","🏆 声望升到 Lv.":"🏆 Prestige reached Lv.","声望 Lv.":"Prestige Lv.","经验":"EXP","流拍":"No Sale","不是 3 的倍数 —— NPC 纷纷弃权，你只好自己买下这颗宝石。没有任何奖励或损失。":"Not a multiple of 3 —— the NPCs all backed out, leaving you to buy the gem yourself. No rewards or losses.","返回拍卖场":"Back to Auction House","返回宝石大亨":"Back to Gem Tycoon","💎 宝石大亨":"💎 Gem Tycoon","批发市场声望 Lv.":"Wholesale Prestige Lv.","宝石":"Gems:","批发市场":"Wholesale Market","捡漏与十连抽":"Bargain Hunt & 10-Pulls","拍卖场":"Auction House","把宝石拍出好价":"Get a good price for your gems","背包":"Bag","颗":"owned","🛒 批发市场":"🛒 Wholesale Market","下次捡漏：":"Next Bargain Hunt:","分钟":"min","后。":"left.","有漏可捡！":"A bargain is ready!","普通十连抽 ·":"Standard 10-Pull ·","今日特定矿石十连抽 · 每次 15 勋章，对应矿石至少 4 颗":"Today's Featured Ore 10-Pull · 15 Medals each, with at least 4 of the featured ore guaranteed","十连抽（15 勋章）":"10-Pull (15 Medals)","背包里已有宝石":"Gems in Bag:","🔨 拍卖场":"🔨 Auction House","选一颗宝石上拍卖台。成交价 1:1 计入批发市场声望。":"Choose a gem to put up for auction. Sale price counts 1:1 toward Wholesale Prestige.","背包里还没有宝石。":"No gems in your Bag yet.","初始 Lv.":"Starting Lv.","\">上拍卖台":"\">Put Up for Auction","🎒 背包":"🎒 Bag","背包空空的。":"Your Bag is empty.","直接卖：+":"Sell now: +","\">去拍卖":"\">Auction","\">直接卖掉":"\">Sell Now","📚 图鉴":"📚 Compendium","\" data-ctab=\"npc\">🧑 竞拍者":"\" data-ctab=\"npc\">🧑 Bidder","\" data-ctab=\"item\">🎒 街机道具":"\" data-ctab=\"item\">🎒 Arcade Items","\" data-ctab=\"fx\">✨ 每日效果":"\" data-ctab=\"fx\">✨ Daily Effects","已遇见":"Encountered","位竞拍者":"bidders","未遇见":"Not Met","还没见过这位客人。":"You haven't met this guest yet.","遇见":"Met","已收录":"Collected","种道具":"items","未获得":"Not Obtained","去街机商店看看就知道啦。":"Visit the Arcade Shop to find out.","买":"Bought","街机币）":"Arcade Coins)","已见过":"Seen","种每日效果（每个日期每个难度首次通关 +1）":"Daily Effects (first clear of each date and difficulty gives +1)","在每日挑战里遇见它吧。":"Meet it in the Daily Challenge.","完成":"Completed","竞拍速算":"Triple Bid","🏅 勋章":"🏅 Medals","（含新手礼 10）":"(includes 10 from the new-player gift)","经典无尽":"Classic Endless","无限抬价 · 最高":"Unlimited bidding · Best","目标挑战 · 简单 3333 / 困难 9999":"Target challenge · Easy 3333 / Hard 9999","🔒 经典无尽达到 500 分解锁":"🔒 Reach 500 points in Classic Endless to unlock","动态倒计时 · 强制纯净 · 最高":"Dynamic countdown · Pure mode enforced · Best","🔒 经典无尽达到 2000 分解锁":"🔒 Reach 2000 points in Classic Endless to unlock","街机模式":"Arcade Mode","5 个场次 · 2~5 分钟 · 💰 街机币":"5 arenas · 2~5 min · 💰 Arcade Coins","🔒 经典无尽达到 1000 分解锁":"🔒 Reach 1000 points in Classic Endless to unlock","每日挑战":"Daily Challenge","今日种子":"Today's seed","· 计时目标 · 每天同一个种子":"· Timed Target · Same seed every day","宝石大亨":"Gem Tycoon","批发市场 · 拍卖场 · 背包 ｜ 声望 Lv.":"Wholesale Market · Auction House · Bag ｜ Prestige Lv.","🔒 图鉴解锁率达到 40%":"🔒 Compendium completion reaches 40%","📖 玩法说明":"📖 How to Play","📜 秘籍":"📜 Cheat Sheet","🏆 排行榜":"🏆 Leaderboard","🏅 成就":"🏅 Achievements","⚙️ 设置":"⚙️ Settings","标准规则 · 最高":"Standard Rules · Best","沙盒模式":"Sandbox Mode","自定义初始等级 / 选项数量 / 限时 / 特殊 NPC · 不保留成绩":"Custom starting Level / number of options / time limit / special NPCs · Scores not saved","🔒 玩一次经典无尽解锁":"🔒 Unlock by playing Classic Endless once","膨胀模式":"Bloat Mode","5000 元 · Lv.25 · 无商店加成 · 最高":"5000 $ · Lv.25 · No shop bonuses · Best","简单 · 3333":"Easy · 3333","最佳":"Best","困难 · 9999":"Hard · 9999","💰 街机币":"💰 Arcade Coins","🎫 今日购票机会还剩":"🎫 Ticket purchase chances left today:","每天可买 3 张门票（可攒）；机会用完了可用 1 勋章换 3 次。":"You can buy 3 tickets per day (they can be saved); once you're out of chances, trade 1 Medal for 3 more.","🔓 作弊 · 开启全模式：街机免门票，直接开始。":"🔓 Cheat · Unlock all modes: no ticket needed for Arcade, start right away.",">▶ 开始":">▶ Start","\">🎫 买门票":"\">🎫 Buy Tickets","🎟️ 门票":"🎟️ Tickets","不同场次需要对应场次的门票才能进场：新手场免费，其余 5 / 10 / 20 / 25 街机币。":"Each tier requires a ticket for that tier to enter: Beginner tier is free; the others cost 5 / 10 / 20 / 25 Arcade Coins.","每日 3 次购票机会（0 点重置）；门票买下后可以攒着，不会过期。":"3 ticket purchase chances per day (reset at midnight); purchased tickets can be saved and never expire.","🏅 用 1 勋章换 3 次额外购票机会":"🏅 Trade 1 Medal for 3 extra ticket purchase chances","额外购票机会可以累积，不随每天重置。":"Extra ticket chances accumulate and don't reset daily.","🎒 道具（最多选 3 种带入）":"🎒 Items (choose up to 3 to bring in)","已选：":"Selected:","🛒 街机商店（买道具 / 选道具 / 换勋章）":"🛒 Arcade Shop (buy items / select items / trade for Medals)","🛒 街机商店":"🛒 Arcade Shop","用街机币买道具（8 种），买好把最多 3 种「选入」就能带进街机模式。也可把街机币换成勋章。":"Use Arcade Coins to buy items (8 types). Once bought, select up to 3 to bring into Arcade Mode. You can also trade Arcade Coins for Medals.","币 买 1 个":"Coins for 1","🎁 惊喜道具":"🎁 Surprise Item","永久解锁街机模式的第 4 个道具槽：每局从 8 种道具里随机送你一种，可以免费用 2 次（不管你自己带了什么）。":"Permanently unlock the 4th item slot in Arcade Mode: each run gives you a random item from 8 types, free to use 2 times (no matter what you brought yourself).","💰 30 币 · 永久解锁":"💰 30 Coins · Permanently unlock","🏅 街机币换勋章":"🏅 Exchange Arcade Coins for Medals","💰 街机币：":"💰 Arcade Coins:","10 街机币 → 1 勋章":"10 Arcade Coins → 1 Medal","（街机模式本身不结算勋章）":"(Arcade Mode itself doesn't award Medals)","💰 10 币 → 1 勋章":"💰 10 Coins → 1 Medal","把街机币全换成勋章":"Exchange all Arcade Coins for Medals","🕊️ 纯净挑战":"🕊️ Pure Challenge","开启后：本局不启用任何商店强化，成绩记入「纯净」榜。":"When enabled: no shop upgrades are active this run, and scores are recorded on the \"Pure\" leaderboard.","当前：":"Current:","10 勋章":"10 Medals",">购买 +10 元（10 勋章）":">Buy +10 $ (10 Medals)",">解锁（":">Unlock (",">升级 Lv.":">Upgrade Lv.","✨ 已满级":"✨ Max Level","一句话":"In a Nutshell","每轮 NPC 先加价，你再选一个加价选项。出价后的价格要是":"Each round, the NPC raises the price first, then you choose a bid option. The price after bidding must be","3 的倍数":"a multiple of 3","，不然就失败。":", or you fail.","升级":"Level Up","凑到 30、300、3000 的倍数会升级——等级越高，选项越大。":"Reach a multiple of 30, 300, or 3000 to level up—the higher the Level, the bigger the options.","没得选了？点「等级 −1」：等级降 1，所有选项也跟着 −1，是死局时的退路。":"No moves left? Tap \"Level −1\": your Level drops by 1 and all options drop by 1 too—your escape from a dead end.","对手们":"Your Rivals","普通竞拍者出的价跟你的等级差不多；":"Ordinary Bidders bid about the same as your Level;","出手阔绰，出价能翻倍。":"Big spenders can bid double.","有时候 NPC 还会帮你把价格凑到能升级的位置。":"Sometimes an NPC will even help push the price to a level-up spot.","等级到 30 以后，说不定还会来一位":"Once your Level reaches 30, someone special might show up","——他的出价是普通人的五倍，还会顺手把接下来 3 轮的人都变成大老板！":"—his bid is five times an ordinary bidder's, and he'll turn everyone into a Boss for the next 3 rounds while he's at it!","等级高了以后，会遇到怪客人，大老板也可能给你出难题——到时候看仔细哦。":"At higher Levels, you'll meet weird customers, and the bosses may give you tricky problems too—so look closely!","玩一局就能拿勋章：无尽按分数折算（前 2000 分每 500 分 1 枚，2000~5000 每 750 分 1 枚，之后每 1000 分 1 枚）；计时目标按完成时间算（越快越多），简单保底 2 枚、困难保底 4 枚，失败也有安慰奖。每个模式（街机按场次）每天第一局奖励 ×1.5。勋章可以在商店买强化，还能在每局第一次失败时救你一次。":"Every run earns Medals: Endless converts Score into Medals (1 per 500 points for the first 2000; 1 per 750 from 2000 to 5000; then 1 per 1000). Timed Target is based on completion time (faster earns more), with a guaranteed 2 for Easy and 4 for Hard; even a failed run gives a consolation prize. The first run each day in each mode (each tier in Arcade) earns ×1.5 rewards. Medals can buy upgrades in the shop and can also revive you once on your first failure each run.","商店里还有「初始价格」「初始等级」，让你开局就更阔气。":"The shop also has \"Starting Price\" and \"Starting Level\" to give you a richer start.","🕊️ 不开任何商店强化来一局（或在商店里开「纯净挑战」），成绩会记进「纯净」榜。":"🕊️ Play a run without any shop upgrades (or enable \"Pure Challenge\" in the shop), and your score will be recorded on the \"Pure\" leaderboard.","模式":"Modes","♾️ 经典无尽 —— 一直拍到失败，看最高分。":"♾️ Classic Endless — keep bidding until you fail; go for the highest Score.","⏱️ 计时目标 —— 经典无尽达到 500 分后解锁：尽快达到简单 3333 或困难 9999。":"⏱️ Timed Target — unlock after reaching 500 points in Classic Endless: reach Easy 3333 or Hard 9999 as fast as you can.","🔥 极限挑战 —— 经典无尽达到 2000 分后解锁：初始 333 元 / Lv.3，每手都有动态倒计时（等级越高时间越多，价格越高时间越少），超时即败。强制纯净，勋章按同价位经典无尽的 3 倍发。":"🔥 Extreme Challenge — Unlocks after reaching 2000 points in Classic Endless: Start with 333 $ / Lv.3. Every round has a dynamic countdown (higher level = more time; higher price = less time); timeout means defeat. Pure Challenge is enforced, and Medals are awarded at 3× the Classic Endless rate for the same price tier.","🎮 街机模式 —— 经典无尽达到 1000 分后解锁：5 个场次（新手 2 分钟 / 高手 3 分钟 / 专家 4 分钟 / 大师 5 分钟 / 极限场 4 分钟），都是 10 元起，初始 Lv.3/5/8/10/8，血量 4/3/2/2/2，街机币倍率 ×0.8/1/1.1/1.2/1.8，门票 0/5/10/20/25 街机币。极限场在专家场基础上把「等级 −1」改成「等级 −2」，并且每手只有 15 秒倒计时——超时立刻扣 1 血、刷新选项、重新计时。":"🎮 Arcade Mode — Unlocks after reaching 1000 points in Classic Endless: 5 arenas (Novice 2 min / Veteran 3 min / Expert 4 min / Master 5 min / Extreme 4 min), all start at 10 $, with starting Lv.3/5/8/10/8, HP 4/3/2/2/2, Arcade Coin multipliers ×0.8/1/1.1/1.2/1.8, and entry fees of 0/5/10/20/25 Arcade Coins. The Extreme arena is based on Expert but changes \"Level −1\" to \"Level −2\", and each round has only a 15-second countdown—on timeout, you immediately lose 1 HP, options refresh, and the timer restarts.","每天 3 次购票机会（可攒票），用光可花 1 勋章换 3 次机会。不给勋章，但能挣街机币：撑到时间结束按 分数÷50 发，血量耗尽按 分数÷max(100, 1000−剩余秒×9) 发，再乘场次倍率；10 街机币可在街机商店换 1 枚勋章。街机里特殊 NPC 的出现概率 ×1.3。街机商店有 8 种道具：升级号召、鞭炮、西装、矿泉水、手机、闹钟、魔鬼交易、机器人，最多带 3 种入场。":"You get 3 ticket-purchase chances per day (tickets can be saved); once they're used up, spend 1 Medal for 3 more chances. No Medals are awarded, but you can earn Arcade Coins: survive until time runs out to receive Score÷50; run out of HP to receive Score÷max(100, 1000−seconds remaining×9), then multiply by the arena multiplier. 10 Arcade Coins can be exchanged for 1 Medal at the Arcade Shop. In Arcade, special NPCs have an appearance rate of ×1.3. The Arcade Shop has 8 items: Upgrade Call, Firecrackers, Suit, Mineral Water, Phone, Alarm Clock, Devil's Deal, and Robot. You can take at most 3 types into an arena.","💥 膨胀模式 —— 藏起来的彩蛋，从高位开始试手。":"💥 Bloat Mode — A hidden Easter egg—start out with high digits to get a feel for it.","🧪 沙盒模式 —— 玩过经典无尽后解锁，自选参数练手，不记录成绩。":"🧪 Sandbox Mode — Unlocks after you've played Classic Endless. Choose your own parameters to practice; scores are not recorded.","基础技巧":"Basic Tips","判断 3 的倍数：把各位数字加起来，能被 3 整除就行。":"Test for multiples of 3: add the digits together; if the sum is divisible by 3, the number is too.","算出「还差多少才凑成 3 的倍数」，再去选项里挑。":"Work out how far you are from a multiple of 3, then pick the matching option.","优先选能升级的选项（30、300、3000 的倍数）；都没有就挑最大的。":"Prioritize options that can level you up (multiples of 30, 300, or 3000); if there are none, pick the largest.","高阶技巧":"Advanced Tips","「忽略法」：3、6、9、0 可以直接丢；1+2、4+5、7+8 加起来也是 3 的倍数，也能丢。":"The \"ignore\" method: 3, 6, 9, and 0 can be discarded right away; 1+2, 4+5, and 7+8 also add up to multiples of 3, so you can discard those too.","趁 NPC 出价的时候，提前算好接下来该选哪个。":"While the NPC is bidding, work out in advance which option to choose next.","「等级 −1」是死局时的退路——只是选项也会跟着 −1。":"\"Level −1\" is a fallback when you're stuck—but the options also drop by 1.","小道消息":"Rumors","💎 听说在首页把那颗钻石…多点几下？":"💎 They say tapping that diamond on the home page... a few more times might do something?","🌿 商店的强化可以随时关掉。全部关掉再玩，就是「纯净」的挑战。":"🌿 Shop upgrades can be turned off at any time. Turn them all off before playing for the \"Pure\" challenge.","每个模式的成绩都会记录在这里（按模式各自排名，最多保留 30 条，含达成时间）。":"Scores for each mode are recorded here (ranked separately by mode; up to 30 entries kept, including completion time).","暂无记录 —— 去玩一局吧！":"No records yet — go play a round!","统计":"Statistics","已玩":"Played","暂停中":"Paused","游戏已暂停 · 本次消耗 1 次「完整暂停」":"Game paused · This run used 1 \"Full Pause\"","完整暂停次数已用完：本局的倒计时仍在继续！":"No Full Pauses left: this run's countdown is still running!","完整暂停剩余":"Full Pauses Remaining","/ 2 次（每 6 小时刷新）":"/ 2 (refreshes every 6 hours)","▶ 继续游戏":"▶ Continue Game","💾 保存退出":"💾 Save & Exit","🏁 立刻成交（结算）":"🏁 Deal Now (Settle)","🎨 外观":"🎨 Appearance","😈 作弊选项":"😈 Cheat Options","⚠️ 只要开启任意一项作弊，本局就":"⚠️ If you enable any cheat, this run will","不结算":"not be settled","：没有勋章、不记成绩、不上榜。":": no Medals, no score recorded, and no Leaderboard entry.","💾 存档":"💾 Save Data","当前：存档":"Current: Save","＋ 新建存档栏位":"＋ New Save Slot","存档码":"Save Code","复制存档码":"Copy Save Code","导入存档码：":"Import Save Code:","导入（覆盖当前存档）":"Import (Overwrite Current Save)","重置当前存档":"Reset Current Save","自定义参数":"Custom Parameters","想练什么就调什么——这里不保存成绩，也没有勋章。":"Set whatever you want to practice—no scores are saved here, and no Medals are awarded.","选项数量":"Number of Options","每题限时":"Time Limit per Question","特殊 NPC":"Special NPCs","沙盒里不受等级限制：想让谁出现、出现多少次，自己说了算。":"Sandbox has no level limits: you decide who appears and how often.","> 大老板":"> Boss","出现概率":"Appearance Rate","> 穷光蛋":"> Pauper","> 大老板的要求（等级 ≥20 后）":"> Boss's Requests (Level ≥20)","提出概率":"Request Chance","> 大富豪（等级 ≥30 后 / 沙盒不限）":"> Tycoon (Level ≥30 / Unrestricted in Sandbox)","⚠️ 沙盒模式不保留成绩（无勋章、不上榜）。":"⚠️ Sandbox Mode does not save scores (no Medals, no Leaderboard entry).","开始游戏":"Start Game","点一下扑灭":"Click once to extinguish","自定义种子（9 位以上）":"Custom Seed (9+ digits)","把存档码粘贴到这里":"Paste Save Code here","中文":"Chinese","🎒 街机道具":"🎒 Arcade Items","✨ 每日效果":"✨ Daily Effects","每日效果":"Daily Effects","解锁（":"Unlock (","购买 +10 元（10 勋章）":"Buy +10 $ (10 Medals)","▶ 开始":"▶ Start","开始":"Start","买门票":"Buy Ticket","门票":"Ticket","大老板的要求（等级 ≥20 后）":"Boss's Requests (Level ≥20)","大富豪（等级 ≥30 后 / 沙盒不限）":"Tycoon (Level ≥30 / Unrestricted in Sandbox)","效果":"Effect","（":"(","）":")","，":", ","。":". ","、":", ","；":"; ","：":": ","「":"\"","」":"\"","简体中文":"简体中文","初始价":"Starting Price","切换至今日种子":"Switch to Today's Seed","🔨 拍卖官：到顶了！各位还有更高的吗？……没有，那就成交了！（成交）":"🔨 Auctioneer: We've hit the cap! Any higher bids? ... None. Then it's a deal! (Sold)","🔨 拍卖官：这位贵客收手了——那就成交了！（成交）":"🔨 Auctioneer: Our guest is stopping here — then it's a deal! (Sold)","竞拍者1：不是 3 的倍数啊……（放弃）":"Bidder1: Not a multiple of 3... (Gives up)","竞拍者1：这么便宜？该不会是假货吧？":"Bidder1: So cheap? Could this be a fake?","竞拍者1：别别别，我有良心，这种生意坚决不做！":"Bidder1: No, no—I have a conscience. I won't do that kind of business!","（成交）":"(Sold)","（放弃）":"(Gives up)","这么便宜？该不会是假货吧？":"So cheap? Could this be a fake?","别别别，我有良心，这种生意坚决不做！":"No, no—I have a conscience. I won't do that kind of business!","？":"?","！":"!","本次":"This time","本次 ":"This time ","确认出售":"Confirm Sale","已出售":"Sold","已出售 ":"Sold ","勋章不足":"Not enough Medals","勋章不足 ":"Not enough Medals ","勋章不足 10。":"Not enough Medals (10).","· 有勋章":"· Medals awarded","普通十连抽（":"Regular 10-Pull (","请选择品质。":"Please select a quality.","请选择宝石类型。":"Please select a gem type.","颗宝石，获得":" gems and earned","颗宝石，获得 ":" gems and earned ","勋章（今日已抽":"Medals (drawn today:","勋章（今日已抽 ":"Medals (drawn today: ","竞拍速算 · 网页版":"Triple Bid · Web Edition","没有符合条件的宝石。":"No gems match the filter.","次，每次 +40%）":" times; +40% each time)","颗 · 直接出售比例：":" · Direct Sell Rate: ","颗宝石，共 +":" gems for +","背包空间不足，需要 10 个空位。":"Not enough bag space—10 empty slots needed.","背包已满。请先出售宝石，或扩充背包。":"Bag is full. Sell some gems or expand your bag first.","将出售":"Selling","将出售 ":"Selling ","背包容量：":"Bag Capacity: ","当前直接出售比例：":"Current Direct Sell Rate: ","背包已扩到上限 150 颗。":"Bag capacity is maxed out at 150.","按类型与品质筛选":"Filter by Type and Quality","宝石类型（可多选）":"Gem Types (multi-select)","只会出售同时符合所选类型与所选品质的宝石。":"Only gems matching both the selected types and qualities will be sold.","品质（可多选）":"Qualities (multi-select)","查看并出售符合的宝石":"Review and Sell Matching Gems","全部":"All","扩充背包 +5 容量（10 勋章）":"Expand Bag +5 Capacity (10 Medals)","批量直接出售":"Bulk Direct Sell","🧹 批量直接出售":"🧹 Bulk Direct Sell","去拍卖":"Go to Auction","直接卖掉":"Sell Now","打包拍卖":"Bundle Auction","🧺 打包拍卖":"🧺 Bundle Auction","🧺 打包拍卖（选 5 颗）":"🧺 Bundle Auction (Pick 5)","今日打包拍卖剩余：":"Bundle Auctions left today: "," / 2 次。":" / 2.","上拍卖台":"Put Up for Auction","今日直接出售：":"Direct Sells Today: ","直接出售比例：":"Direct Sell Rate: ","今日还可直接出售：":"Direct sells still available today: "," / 20 颗。":" / 20.","今日剩余次数：":"Attempts left today: "," / 2。选择 5 颗一起打包拍卖。":" / 2. Pick 5 gems to bundle.","基础数据取成交价上限最低 3 颗的平均；拍卖词条取最高的 3 颗叠加。成交时 5 颗一起按成交价 ×3.5 售出。":"Base stats are the average of the 3 lowest caps; the 3 highest-cap gems contribute their combined rules. On a sale, all 5 gems are sold at deal price ×3.5.","今日打包拍卖次数已用完（流拍也算次数）。":"All Bundle Auction attempts for today are used up (failed auctions count too).","开始打包拍卖":"Start Bundle Auction","最多只能选 5 颗。":"You can select at most 5 gems.","请选择正好 5 颗宝石。":"Please select exactly 5 gems.","今日打包拍卖次数已用完（每天最多 2 次）。":"All Bundle Auction attempts for today are used up (max 2 per day).","请选择 5 颗不同的宝石。":"Please select 5 different gems.","每种每天限购 1 次":"each limited to once per day","今日已购":"Bought today","（今日已购）":" (Bought today)","宝石猎人":"Gem Hunter","在宝石大亨中获得第一颗宝石":"Obtain your first gem in Gem Tycoon","第一槌成交":"First Hammer Deal","在宝石大亨中拍卖成交一次":"Complete one Gem Tycoon auction","打包行家":"Bundle Expert","完成一次打包拍卖成交":"Complete one Bundle Auction sale","紫晶初现":"Amethyst Appears","在每日挑战中遇见紫晶":"Encounter Amethyst in Daily Challenge","珍珠海浪":"Pearl Wave","在每日挑战中遇见珍珠":"Encounter Pearl in Daily Challenge","琥珀时光":"Amber Time","在每日挑战中遇见琥珀":"Encounter Amber in Daily Challenge","星期四的客人":"Thursday Guest","遇见大胖":"Meet Big Guy","午夜来客":"Midnight Visitor","遇见夜猫子":"Meet Night Owl","阿飘路过":"Ghostie Passes By","遇见阿飘":"Meet Ghostie","小精灵的祝福":"Fairy Blessing","遇见小精灵":"Meet the Fairy","贵宾驾到":"VIP Arrives","遇见 60倍贵宾":"Meet VIP 60","每日首胜":"First Daily Win","完成任意一次每日挑战":"Complete any Daily Challenge","声望 Lv.5":"Prestige Lv.5","宝石大亨的批发市场声望达到 Lv.5":"Reach Wholesale Prestige Lv.5 in Gem Tycoon","🔒 完成 25 个成就解锁":"🔒 Unlock by completing 25 Achievements","打包 5 颗 · 成交价 ":"Bundle of 5 · Deal "," 元 × 3.5 → 声望 +":" $ × 3.5 → Prestige +","背包空间不足，需要 ":"Not enough bag space—need "," 个空位。":" empty slots.","今日直接出售数量已用完（每天最多 20 颗）。":"Direct-sell limit reached for today (max 20 gems per day).","今日最多还能直接出售 ":"You can directly sell "," 颗；请减少选择。":" more gems today; please select fewer.","30 的倍数多 1！升 1 级！":"One more than 30! Level +1!","300 的倍数多 1！升 3 级！":"One more than 300! Level +3!","3000 的倍数多 1！升 10 级！":"One more than 3000! Level +10!","在宝石大亨中获得过每一种类型的宝石":"Obtain every type of gem in Gem Tycoon","完美宝石":"Perfect Gem","获得 5 次 S 级品质的宝石":"Obtain five S-grade gems","每日挑战 10 次":"Daily Challenge ×10","累计完成每日挑战 10 次":"Complete the Daily Challenge 10 times in total","每日挑战 30 次":"Daily Challenge ×30","累计完成每日挑战 30 次":"Complete the Daily Challenge 30 times in total","每日挑战 66 次":"Daily Challenge ×66","累计完成每日挑战 66 次":"Complete the Daily Challenge 66 times in total","每日挑战 111 次":"Daily Challenge ×111","累计完成每日挑战 111 次":"Complete the Daily Challenge 111 times in total","全图鉴收藏家":"Compendium Collector","解锁图鉴中的全部条目":"Unlock every entry in the Compendium","种子探索者":"Seed Explorer","在每日挑战尝试过 5 个不同的种子":"Try 5 different seeds in Daily Challenge","种子收藏家":"Seed Collector","在每日挑战尝试过 25 个不同的种子":"Try 25 different seeds in Daily Challenge","种子大师":"Seed Master","在每日挑战尝试过 100 个不同的种子":"Try 100 different seeds in Daily Challenge","声望 Lv.3":"Prestige Lv.3","宝石大亨的批发市场声望达到 Lv.3":"Reach Wholesale Prestige Lv.3 in Gem Tycoon","声望 Lv.10":"Prestige Lv.10","宝石大亨的批发市场声望达到 Lv.10":"Reach Wholesale Prestige Lv.10 in Gem Tycoon","声望 Lv.15":"Prestige Lv.15","宝石大亨的批发市场声望达到 Lv.15":"Reach Wholesale Prestige Lv.15 in Gem Tycoon","声望 Lv.20":"Prestige Lv.20","宝石大亨的批发市场声望达到 Lv.20":"Reach Wholesale Prestige Lv.20 in Gem Tycoon","声望 Lv.33":"Prestige Lv.33","宝石大亨的批发市场声望达到 Lv.33":"Reach Wholesale Prestige Lv.33 in Gem Tycoon"};
+var EN_MAP = {"15 的倍数":"Multiples of 15","连续 4 次达成 15 的倍数 → 等级 +2":"Reach a multiple of 15 four times in a row → Level +2","连续 4 次 → 连续 3 次":"4 times in a row → 3 times in a row","连续 3 次 → 连续 2 次（每次达成 +2 级）":"3 times in a row → 2 times in a row (+2 Levels each time)","111 的倍数":"Multiples of 111","你出价达到 111 的倍数 → 等级 +1":"Your bid reaches a multiple of 111 → Level +1","NPC 出价达到 111 的倍数，也能帮你升 1 级":"An NPC's bid reaching a multiple of 111 also gives you +1 Level","价格里出现 3 个连续相同数字（如 111、1000）也 +1 级":"3 identical consecutive digits in the price (e.g. 111, 1000) also gives +1 Level","60 的倍数":"Multiples of 60","达成 60 的倍数 → 下一轮额外 NPC 出价 100":"Reach a multiple of 60 → next round gets an extra NPC bid of 100","出价 100 → 200":"Bid 100 → 200","出价 200 → 300":"Bid 200 → 300","出价 300 → 400":"Bid 300 → 400","尾数 0":"Ending digit 0","每局 1 次「尾数为 0 但不是 3 的倍数」免疫失败":"Once per game, immune to failure when the price ends in 0 but is not a multiple of 3","免疫次数 1 → 2":"Immunities 1 → 2","免疫次数 2 → 3":"Immunities 2 → 3","免疫次数 3 → 4":"Immunities 3 → 4","尾数 1":"Ending digit 1","尾数为 1 → 下一位 NPC 的最小或最大出价范围 +11%":"Ending in 1 → next NPC's minimum or maximum bid range +11%","大老板概率":"Boss Chance","大老板概率 10% → 12.5%":"Boss Chance 10% → 12.5%","17.5% → 20%（满级）":"17.5% → 20% (max level)","热心肠概率":"Kindness Chance","NPC 帮忙升级概率 +2.5%（30%/15% → 32.5%/17.5%）":"NPC help level-up chance +2.5% (30%/15% → 32.5%/17.5%)","+2.5%（→ 40%/25%，满级）":"+2.5% (→ 40%/25%, max level)","无尽勋章倍率":"Endless Medal Rate","5000 分后：1000 分 → 900 分 / 枚":"After 5000 points: 1000 points → 900 points / Medal","900 分 → 820 分 / 枚":"900 points → 820 points / Medal","820 分 → 750 分 / 枚":"820 points → 750 points / Medal","初始价格":"Starting Price","每 10 勋章：初始价格 +10 元（无上限，仅经典无尽生效）":"Every 10 Medals: Starting Price +10 $ (no limit, Classic Endless only)","初始等级":"Starting Level","初始等级 1 → 2（仅经典无尽生效）":"Starting Level 1 → 2 (Classic Endless only)","2 → 3（仅经典无尽）":"2 → 3 (Classic Endless only)","3 → 4（仅经典无尽）":"3 → 4 (Classic Endless only)","4 → 5（仅经典无尽）":"4 → 5 (Classic Endless only)","竞拍者":"Bidder","最常见的普通竞拍者，出价范围跟着你的等级和当前价格走。":"The most common ordinary bidder; their bid range follows your Level and the current price.","名字后面的编号只是出场顺序，不代表实力。":"The number after a name is just their order of appearance, not their strength.","大老板":"Boss","出手阔绰：最高能出到普通范围的两倍；你等级到 20 后，他偶尔还会给你出难题。":"Big spender: can bid up to twice the normal range; once you reach Level 20, they'll occasionally throw you a tough one too.","心情好的时候，还会顺手帮你升一级。":"When in a good mood, they'll also give you a free level-up.","穷光蛋":"Pauper","等级到 20 后才有机会遇到，只加 1~9 元。":"Only appears once you reach Level 20, and adds just 1~9 $.","别嫌少，说不定正好帮你凑成 3 的倍数。":"Don't scoff at the small amount—it might be just what you need to reach a multiple of 3.","大富豪":"Tycoon","等级到 30 后才会现身：出价是普通人的 5 倍，还会让接下来 3 轮全是大老板。":"Only shows up at Level 30: bids 5 times as much as an ordinary bidder, and makes the next 3 rounds all Bosses.","他从不吐槽自己的钱包。":"He never complains about his own wallet.","60倍贵宾":"VIP 60","买了「60 的倍数」后，你打出 60 的倍数就会招来的额外客人，下一轮白送一笔出价。":"An extra guest attracted when you hit a multiple of 60 after buying “Multiples of 60”; gives you a free bid next round.","名字里的 60 只是入场券，面额看你的升级等级。":"The 60 in the name is just the entry ticket; the amount depends on your upgrade level.","大胖":"Big Guy","只在星期四出现，每局最多来一次，固定加 50 元。":"Only appears on Thursdays, at most once per game, and always adds 50 $.","“今天疯狂星期四，v你50！”":"“It's Crazy Thursday today—V me 50!”","阿飘":"Ghostie","分数到 5000 后才有的低概率客人。出价和价格都乘 10000 显示成「冥币」，其实加的还是正常价。":"A rare guest that only appears after you reach 5000 points. Bids and prices are multiplied by 10000 and shown as “hell money”, but the amount actually added is still normal.","它加的是冥币，你付的是人民币。":"It adds hell money, but you pay in RMB.","夜猫子":"Night Owl","只在半夜 0 点到 6 点出现，出价大约是普通竞拍者的 2/3。":"Only appears between midnight and 6 AM; bids about 2/3 as much as an ordinary bidder.","“这么晚了还在拍卖？早点睡吧~”":"“Still bidding at this hour? Go to bed early~”","小精灵":"Fairy","只要你的等级低于分数÷150，就有 1% 的概率来串门。不出价，直接送你 1 级。":"As long as your Level is below Score ÷ 150, she has a 1% chance to drop by. She doesn't bid; she just gives you 1 Level.","做好事不留名，只留一句「加油哦」。":"She does good deeds without leaving her name, only the words “Keep it up!”","喊得够大声，NPC 也不好意思不帮。":"Shout loud enough, and even the NPCs will feel too embarrassed not to help.","鞭炮一响，错误选项全没。":"One firecracker pop, and all the wrong options vanish.","穿上西装，连钱包都自动鼓起来。":"Put on a suit, and even your wallet puffs up on its own.","一口下去，血条续上。":"One sip and your health bar is replenished.","别问为什么高亮，问就是手机真好用。":"Don't ask why it's highlighted—just accept that the phone is really handy.","按掉闹钟，时间也一起按住了。":"Press off the alarm, and time is held still too.","签之前记得看清楚小字。":"Read the fine print carefully before signing.","名字越长，死机越快。":"The longer the name, the faster it crashes.","红玉":"Ruby","整十数字安全：价格个位是 0 时，就算不是 3 的倍数也不会失败，还升 1 级。":"Whole tens are safe: when the price ends in 0, you won't fail even if it's not a multiple of 3—and you gain 1 Level.","红玉护体，逢十就行。":"Ruby protects you: tens are always fine.","翡翠":"Emerald","自动生长：轮到你思考时，每 3 秒价格自己涨一点；无尽冲分里最多涨 3 次。":"Auto-grow: while it's your turn to think, the price rises a little every 3 seconds; in Endless Score it can rise at most 3 times.","你不喊价，它替你喊。":"You don't bid—it bids for you.","黄金":"Gold","选项 +3 个（共 8 个），出价范围翻倍。":"Options +3 (8 total); bid range doubled.","连选项都透着一股贵气。":"Even the options look expensive.","火Boss":"Fire Boss","火苗每 2 秒冒一个，点一下就能扑灭；同屏火苗达到 3 个时，时间流速 ×2。":"A flame appears every 2 seconds; tap one to put it out. When 3 flames are on screen, time speed ×2.","火气越大，时间跑得越快。":"The more flames, the faster time runs.","水Boss":"Water Boss","每轮最多 2 个选项会被水淹掉（💧），不能点。":"Each round, up to 2 options get flooded (💧) and can't be tapped.","水能载舟，也能淹选项。":"Water can carry a boat—and flood your options.","风Boss":"Wind Boss","选项被吹得四散开来，位置会乱跑。":"Options get blown all over the place and keep moving around.","看准了再点，别被风吹跑。":"Look carefully before tapping—don't get blown away.","鬼Boss":"Ghost Boss","倒计时的高位被挡住，只露出最后一位和十分位（比如 ?3.5 秒）。":"The leading digits of the countdown are covered, leaving only the last digit and the tenths place (e.g. ?3.5 seconds).","看不清就凭感觉吧。":"Can't see it clearly? Go with your gut.","全大老板":"All Bosses","所有 NPC 都是大老板，出手比平时阔绰得多。":"All NPCs are Bosses and bid far more generously than usual.","今天老板们包场了。":"The bosses have booked the whole place today.","紫晶":"Amethyst","3 的倍数危险：价格是 3 的倍数反而会失败，要躲开 3 的倍数。":"Multiples of 3 are dangerous: a price that's a multiple of 3 makes you fail, so avoid multiples of 3.","紫晶一亮，三的倍数就不受欢迎了。":"When Amethyst lights up, multiples of three are no longer welcome.","珍珠":"Pearl","海浪：选项不再按从小到大排列，而是随机顺序。":"Wave: Options are no longer sorted from lowest to highest but appear in random order.","浪来了，顺序也乱了。":"The wave rolls in, and the order gets scrambled.","琥珀":"Amber","远古：只会出现竞拍者和大老板，其他 NPC 都不会来。":"Ancient: Only Bidders and Bosses appear; no other NPCs show up.","琥珀里封着远古的拍卖场。":"An ancient auction house is sealed inside the amber.","无尽冲分":"Endless Score","限时冲分":"Time Attack","计时目标":"Timed Target","钻石":"Diamond","水晶":"Sapphire","日光石":"Sunstone","月光石":"Moonstone","好的":"OK","确定":"Confirm","取消":"Cancel","一":"Mon","三":"Wed","十":"Ten","3000 的倍数！升十级！":"Multiple of 3000! Level +10!","300 的倍数！升三级！":"Multiple of 300! Level +3!","30 的倍数！升一级！":"Multiple of 30! Level +1!","新手场":"Novice Arena","高手场":"Veteran Arena","专家场":"Expert Arena","大师场":"Master Arena","极限场":"Extreme Arena","升级号召":"Upgrade Call","20 秒内 NPC 升级概率提升至 80%":"For 20 seconds, NPC level-up chance increases to 80%","鞭炮":"Firecrackers","炸掉错误选项；全错则跳过本轮重新生成":"Blasts away wrong options; if all are wrong, skips this round and regenerates options","西装":"Suit","30 秒内所有 NPC 变成大老板；下一手立刻遇到一位大富豪":"For 30 seconds, all NPCs become Bosses; you'll meet a Tycoon right away on the next hand.","矿泉水":"Mineral Water","回复 1 点血量":"Restore 1 HP","手机":"Phone","30 秒内高亮能达成 30 倍数的选项":"For 30 seconds, highlights options that can reach a multiple of 30","闹钟":"Alarm Clock","暂停街机主倒计时 + 极限场每手倒计时 20 秒":"Pauses the main Arcade countdown and the Extreme Challenge per-hand countdown for 20 seconds","魔鬼交易":"Devil's Deal","接下来 10 手：NPC 出价与升级级数 ×2，但时间流速 ×1.8":"Next 10 hands: NPC bids and level-up gains ×2, but time speed ×1.8","超级全自动出价机器人3000":"Super Auto-Bid Robot 3000","40 秒内：选项出现 5 秒后自动替你出价（这手不算升级）；碰到只能「等级 −1」就死机，等你手动出手":"For 40 seconds: automatically bids for you 5 seconds after options appear (this hand doesn't count as a level-up); if the only option is \"Level −1\", it crashes and waits for you to act manually","街机币不足（门票":"Not enough Arcade Coins (ticket","币）":"coins)","今日 3 次购票机会用完了：花 1 勋章换 3 次额外机会":"All 3 ticket purchase chances for today are used up: spend 1 Medal for 3 extra chances.","上次有一局没打完，是否继续上次存档？":"Your last run wasn't finished. Continue from the last save?","继续":"Continue","放弃":"Give Up","没有":"You don't have a","的门票，先去买一张。":"ticket—buy one first.","💥 膨胀模式：初始 5000 元 · Lv.25 · 无商店加成":"💥 Bloat Mode: Start with 5000 $ · Lv.25 · No shop bonuses","🧪 沙盒模式开始！初始等级":"🧪 Sandbox Mode started! Starting Level","个选项":"options","，每题限时":", time limit per question","秒":"s","，无时间限制":", no time limit","🔥 极限挑战！初始 333 元、Lv.3 —— 每手动态倒计时，超时即败！":"🔥 Extreme Challenge! Start with 333 $, Lv.3 — dynamic countdown every hand; timeout means defeat!","🎮 街机模式 ·":"🎮 Arcade Mode ·","开始！初始 10 元、Lv.":"begins! Start with 10 $, Lv.","—— 限时":"— time limit","分钟，❤️":"min, ❤️","血，撑到最后挣街机币！":"HP — survive to the end to earn Arcade Coins!","💎 宝石拍卖开始！":"💎 Gem Auction started!","📅 每日挑战开始！种子":"📅 Daily Challenge started! Seed","♾️ 经典无尽开始！向更高的价格前进吧。":"♾️ Classic Endless started! Onward to higher prices!","⏱️ 计时目标":"⏱️ Timed Target","元 —— 尽快达到目标！":"$ — reach the target as fast as you can!","🕊️ 纯净局：本局成绩将记入「纯净得分」":"🕊️ Pure run: this run's score will be recorded in \"Pure Score\".","♾️ 经典无尽":"♾️ Classic Endless","💥 膨胀模式":"💥 Bloat Mode","🧪 沙盒模式":"🧪 Sandbox Mode","🔥 极限挑战":"🔥 Extreme Challenge","💎 宝石拍卖":"💎 Gem Auction","📅 每日挑战 ·":"📅 Daily Challenge ·","⏱️ 计时目标 ·":"⏱️ Timed Target ·","简单 3333":"Easy 3333","困难 9999":"Hard 9999","第":"Round","轮":"","等级 −":"Level −","（选项也全部 −":"(all options also −","得分":"Score","（含奖励 +":"(including bonus +","🔮 紫晶：价格不能是 3 的倍数":"🔮 Amethyst: The price can't be a multiple of 3","💡 价格必须是 3 的倍数才能继续":"💡 The price must be a multiple of 3 to continue","· 每题限时":"· Time limit per question","· 无时间限制":"· No time limit","分钟 ·":"min ·","💥 死机了！等你手动完成这一手…":"💥 Crashed! Waiting for you to finish this hand manually…","上限":"Limit","个":"","· 时间 ×2":"· Time ×2","· 满 3 个时间 ×2":"· Time ×2 at 3 flames","· 点🔥扑灭":"· Tap 🔥 to put out","title=\"惊喜道具 ·":"title=\"Surprise Item ·","📢 使用升级号召！20 秒内 NPC 升级概率 80%":"📢 Upgrade Call used! For 20 seconds, NPC level-up chance 80%","👔 使用西装！30 秒内所有 NPC 都变成大老板，下一手还会遇到大富豪！":"👔 Suit used! For 30 seconds, all NPCs become Bosses, and you'll meet a Tycoon on the next hand!","📱 使用手机！30 秒内高亮所有能达成 30 倍数的选项！":"📱 Phone used! For 30 seconds, all options that can reach a multiple of 30 are highlighted!","💧 血量已满，无需使用矿泉水！":"💧 HP is full, no need to use mineral water!","💧 使用矿泉水！回复 1 点血量！":"💧 Mineral water used! Restore 1 HP!","⏰ 使用闹钟！街机主倒计时和极限场每手倒计时暂停 20 秒！":"⏰ Alarm clock used! The main Arcade countdown and the Extreme Challenge per-hand countdown are paused for 20 seconds!","😈 签下魔鬼交易！接下来 10 手：NPC 出价与升级 ×2，时间流速 ×1.8！":"😈 Devil's deal signed! For the next 10 hands: NPC bids and level-ups ×2, time speed ×1.8!","🤖 启动超级全自动出价机器人3000！40 秒内，选项出现 5 秒后会自动帮你出价。":"🤖 Super Auto-Bid Robot 3000 activated! For 40 seconds, it will automatically bid for you 5 seconds after options appear.","🧨 使用鞭炮！所有选项都错误，跳过本轮重新生成选项":"🧨 Firecrackers used! All options are wrong; skipping this round and regenerating options","鞭炮无法使用：所有选项都是正确的！":"Firecrackers can't be used: all options are correct!","🧨 使用鞭炮！炸掉了":"🧨 Firecrackers used! Blasted away","个错误选项！":"wrong options!","元":" $","（免费）":"(Free)","（5 勋章）":"(5 Medals)","（这手真漂亮！）":"(What a great hand!)","（厉害啊，你算得真快）":"(Impressive, you calculate so fast)","（啧，有点东西）":"(Tsk, you've got some skill)","（我是不是该收手了……）":"(Maybe I should stop while I'm ahead...)","（漂亮！再来！）":"(Nice! Again!)","（唉，我的钱包…）":"(Sigh, my wallet...)","（再涨下去我可得喝西北风了）":"(Any higher and I'll be starving!)","（钱包在滴血…但我不服）":"(My wallet is bleeding... but I won't give up)","（这样就升级了！）":"(And that's a level up!)","（嘿，顺手帮你一把！）":"(Hey, I'll lend you a hand!)","（送个人情——升级！）":"(A favor for you — level up!)","（这波我帮你凑了！）":"(I'll chip in for this one!)","漂亮！":"Nice!","漂亮～":"Nice~","干得漂亮！":"Well done!","起飞咯！":"Blast off!","这波不亏！":"That's a win!","🧚 小精灵：看你这么努力，送你 1 级吧～（等级 +1）":"🧚 Fairy: You work so hard, have 1 level on me~ (Level +1)","🧚 小精灵：嘿咻！好心的我帮你升 1 级～（等级 +1）":"🧚 Fairy: Heave-ho! I'm feeling kind and giving you 1 level~ (Level +1)","🧚 小精灵：路过送温暖～等级 +1，加油哦！":"🧚 Fairy: Just passing by with some warmth~ Level +1, keep it up!","🤑 大富豪：大手一挥，加":"🤑 Tycoon: Waves a hand and adds","元！→":"$! →","🤑 大富豪：这点小钱，加":"🤑 Tycoon: This is pocket change, adds","大胖：今天疯狂星期四，v你50！→":"Big Guy: It's Crazy Thursday today, here's 50 from me! →","👻 阿飘：我加":"👻 Ghostie: I'll add","冥币！→":"hell money! →","冥币":"hell money","👻 阿飘：飘着加":"👻 Ghostie: Floats in and adds","：我加":": I'll add","：再加":": Adding","块！→":"bucks! →","元加上！→":"$ added! →","：咬咬牙，加":": Grits teeth and adds","元，我跟！→":"$, I'm in! →","（不是 3 的倍数啊…不过尾数是 0 呢，那下不为例吧！）":"(Not a multiple of 3... but it ends in 0, so I'll let it slide this time!)","（这么晚了还在拍卖？早点睡吧~）":"(Auctioning this late? Go to bed early~)","🤑 大富豪一挥手：「接下来 3 轮，全场的竞拍者都是大老板！」":"🤑 The Tycoon waves a hand: \"For the next 3 rounds, every bidder here is a Boss!\"","✨ NPC 触发了 111 倍效果！等级 +":"✨ An NPC triggered a 111× effect! Level +","🆕 新客人解锁：穷光蛋（只加 1~9 元）":"🆕 New guest unlocked: Pauper (only adds 1~9 $)","⏰ 拍卖时间到！恭喜成交！":"⏰ Auction time's up! Congratulations on the deal!","好慢啊……":"So slow...","好无聊，算了不想买了":"So boring, never mind, I don't want to buy","等得花儿都谢了……":"I've been waiting forever...","大老板：「要是你接下来的":"Boss: \"If in your next","手内，每手都能在 10 秒倒计时结束前出价，我就再奖励你升":"hands, you bid before the 10-second countdown ends each hand, I'll reward you with","级！」":"levels!\"","大老板：「要是你能在接下来的":"Boss: \"If you can, in your next","手内主动升级":"hands, voluntarily level up","次，我就再奖励你":"times, I'll reward you","元！」":"$!\"","大老板：「我注意到有小偷溜进了拍卖场！接下来出价的人里，要是谁报的价对不上号，立刻点「抓住小偷」！奖励等级 ×1.1（向上取整）！」":"Boss: \"I noticed a thief slipped into the Auction House! Among the next bidders, if anyone's bid doesn't match, click \"Catch the Thief\" right away! Reward: Level ×1.1 (rounded up)!\"","⏳ 10 秒倒计时到！大老板的要求失败……":"⏳ 10-second countdown over! The Boss's request failed...","秒到！❤️ 血量 −1（剩":"seconds up! ❤️ HP −1 (remaining","💔 血量耗尽……":"💔 HP depleted...","刷新选项，重新计时":"Refreshing options, restarting timer:","秒后自动出价":"seconds until auto-bid","🤖 死机了！遇到只能「等级 −1」的情况，机器人卡住了……直到你手动完成本次出价。":"🤖 Crashed! When the only option is \"Level −1\", the robot gets stuck... until you complete this bid manually.","手，每手 10 秒内出价完成 → 奖励升":"hands, complete a bid within 10 seconds each hand → reward:","次 → 奖励":"times → reward","手":"hands","🕵️ 抓到小偷了！等级":"🕵️ Caught the thief! Level","（×1.1 向上取整）":"(×1.1 rounded up)","😓 抓错人了……大老板摆了摆手。":"😓 Wrong person... the Boss waved it off.","💚 翡翠自动涨价 +":"💚 Emerald auto price increase +","元 →":"$ →","你出价 +":"You bid +","元（不是 3 的倍数！）":"$ (not a multiple of 3!)","❤️ 血量 −1（剩":"❤️ HP −1 (remaining","竞拍者1：唉？怎么回事？该认真点了！":"Bidder 1: Huh? What's going on? Time to get serious!","元（失败！不是 3 的倍数）":"$ (Failed! Not a multiple of 3)","竞拍者1：啊哦，这个数字不太好呢":"Bidder 1: Uh-oh, this number isn't so great","竞拍者2：哎呀，我先溜了":"Bidder 2: Oops, I'm outta here","竞拍者3：很抱歉，下次再试试吧！":"Bidder 3: Sorry, better luck next time!","⏰ 时间到！":"⏰ Time's up!","不是 3 的倍数……":"is not a multiple of 3...","💖 作弊：免费复活（不限次数）":"💖 Cheat: Free Revive (unlimited)","💖 复活（免费）":"💖 Revive (Free)","💖 复活（5 勋章）":"💖 Revive (5 Medals)","复活后回到出价前，重新开始这一手。":"After reviving, you return to before your bid and restart this hand.","勋章":"Medals","💖 作弊复活！回到出价前（免费 · 不限次数）":"💖 Cheat: Free Revive! Back to before your bid (free · unlimited)","💖 消耗 5 勋章复活！回到出价前（剩余":"💖 Revive for 5 Medals! Back to before your bid (remaining","勋章）":"Medals)","🤖 滴！已自动为您出价 +":"🤖 Beep! Auto-bid placed for you +","🛡 尾数 0 护盾生效！免于失败（本局剩":"🛡 Last digit 0 Shield activated! Failure avoided (remaining this run:","次）":"times)","❤️ 红玉触发！整十数字，安全通过！":"❤️ Ruby triggered! Multiple of 10, safe pass!","✨ 15 的倍数！连击":"✨ Multiple of 15! Combo","15 的倍数连击中断":"Multiple of 15 combo broken","三个连续相同数字":"Three consecutive identical digits","❤️ 红玉触发！整十数字，等级 +":"❤️ Ruby triggered! Multiple of 10, Level +","🎉 紫晶命中！等级 +":"🎉 Amethyst hit! Level +","✨ 15 的倍数连击达成！等级 +":"✨ Multiple of 15 combo achieved! Level +","！等级 +":"! Level +","🎁 60 的倍数！下一轮将有额外 NPC 出价":"🎁 Multiple of 60! Next round, an extra NPC will bid","⏳ 倒计时挑战完成！等级 +":"⏳ Countdown challenge complete! Level +","⏳ 倒计时挑战：还剩":"⏳ Countdown challenge: remaining","手（完成奖励升":"hands (completion reward: Level +","级）":")","💪 大老板的要求达成！奖励":"💪 Boss's request fulfilled! Reward","💪 大老板的要求没达成（升级":"💪 Boss's request not completed (Level-ups","🕵️ 小偷趁你出价溜走了……大老板叹了口气。":"🕵️ The thief slipped away while you were bidding... The Boss sighed.","🕵️ 没抓到小偷……大老板摇了摇头。":"🕵️ The thief got away... The Boss shook his head.","本局结束":"Run Ended","挑战成功！":"Challenge Complete!","失败！":"Failed!","时间到！":"Time's Up!","达成目标！":"Goal Reached!","分 ÷":"pts ÷","时间耗尽":"Time Expired","血量耗尽":"Health Depleted","秒 · 本种子最高":"s · Seed best","% · 本种子最高":"% · Seed best","· 成绩":"· Score","❤️ 血量耗尽……":"❤️ Health depleted...","不是 3 的倍数…… 下次算准一点！":"is not a multiple of 3... Calculate more carefully next time!","困难":"Hard","简单":"Easy","还没到这一天呢。":"That day hasn't arrived yet.","这一天的挑战已经全部完成啦 ⭐":"All challenges for this day are complete ⭐","补票需要 1 枚勋章。":"A makeup ticket costs 1 Medal.","消耗 1 枚勋章，补票进入":"Spend 1 Medal and use a makeup ticket to enter","的过去挑战？":"'s past challenge?","补票进入":"Use Makeup Ticket","· 今天":"· Today","· 过去":"· Past","元 · 最高":"$ · Best","枚":"medals","用时":"Time","分":"pts","成功":"Success","未达成":"Not Achieved","自定义种子需要 9 位以上（8 位数字是每日日期种子）。":"Custom seeds must be at least 9 characters (8 digits are daily date seeds).","· 选择玩法":"· Choose Mode","选择难度":"Select Difficulty","元 Lv.":"$ Lv.","· 目标":"· Target","元 · Lv.":"$ · Lv.","元 · 限时":"$ · Time Limit","秒 · 最高":"s · Best","无":"None","年":"/","日":"Sun","二":"Tue","四":"Thu","五":"Fri","六":"Sat","这一天已经全部完成啦 ⭐":"All challenges for this day are complete ⭐","🔨 拍卖官：到顶了！各位还有更高的吗？……没有，成交！":"🔨 Auctioneer: Top bid! Any higher? ... No? Sold!","🔨 拍卖官：这位贵客收手了——成交！":"🔨 Auctioneer: This guest has stopped bidding—sold!","💔 不是 3 的倍数 —— NPC 纷纷弃权，你只好自己买下这颗宝石。":"💔 Not a multiple of 3 — the NPCs all dropped out, so you had to buy this gem yourself.","元 → 批发市场声望经验 +":"$ → Wholesale Prestige EXP +","· 勋章 +":"· Medals +","颗 · 勋章":"gems · Medals","还没到捡漏时间":"Bargain Hunt not ready yet","捡漏":"Bargain Hunt","首次免费":"First time free","12 勋章":"12 Medals","首次十连抽（免费）":"First 10-Pull (Free)","普通十连抽（12 勋章）":"Standard 10-Pull (12 Medals)","捡漏获得：":"Bargain Hunt reward:","勋章不足 12。":"Not enough Medals (need 12).","普通十连抽：":"Standard 10-Pull:","勋章不足 15。":"Not enough Medals (need 15).","特定十连抽：":"Featured 10-Pull:","· 拍卖上限":"· Auction Cap","直接卖掉：+":"Sell now: +","声望":"Prestige","声望升级！":"Prestige Level Up!","（勋章 +":"(Medals +","· 用":"· Used","分 ｜ 🕊️ 纯净":"pts ｜ 🕊️ Pure","· 最高":"· Best","｜ 🕊️ 纯净":"｜ 🕊️ Pure","｜ 最高分":"｜ High Score","次 ｜ 额外机会":"times ｜ Extra Chances","次":"times","分钟 · 初始 Lv.":"min · Starting Lv.","· ❤️ 血量":"· ❤️ Health","· 街机币 ×":"· Arcade Coins ×","· 门票":"· Ticket","币":"Coins","免费":"Free","· ⏳ 每手":"· ⏳ Per Hand","秒 · 等级 −":"s · Level −","（免门票）":"(No Ticket Needed)","未选择":"None selected","勋章不足 1 枚。":"Not enough Medals (need 1).","｜ 有 ×":"｜ Have ×","✓ 已选（点掉取消）":"✓ Selected (click to deselect)","选入带入":"Select to Bring","已永久解锁":"Permanently Unlocked","街机币不足 30。":"Not enough Arcade Coins (need 30).","街机币不足。":"Not enough Arcade Coins.","最多只选 3 种道具带入游戏。":"You can bring at most 3 items into the game.","街机币不足 10。":"Not enough Arcade Coins (need 10).","开启中":"On","关闭":"Off","关闭纯净挑战":"Turn Off Pure Challenge","开启纯净挑战":"Turn On Pure Challenge","未解锁":"Not Unlocked","✓ 已达成":"✓ Achieved","关闭效果":"Disable Effect","开启效果":"Enable Effect","· 🕊️纯净":"· 🕊️Pure","🕊️ 纯净无尽":"🕊️ Pure Endless","⏱️ 计时·简单":"⏱️ Timed · Easy","⏱️ 计时·困难":"⏱️ Timed · Hard","🎮 街机模式":"🎮 Arcade Mode","局 · 累计获得勋章":"games · Total Medals Earned","枚 · 累计消费":"Medals · Total Spent","等轮到你出价时再保存（现在 NPC 正在行动）。":"Wait until it's your turn to bid before saving (NPCs are acting now).","💾 已读取上次存档，继续这一局！":"💾 Loaded your last save. Continuing this run!","初入拍卖":"Auction Rookie","经典无尽达到 500 分":"Reach 500 points in Classic Endless","渐入佳境":"Getting the Hang of It","经典无尽达到 1000 分":"Reach 1000 points in Classic Endless","拍卖达人":"Auction Expert","经典无尽达到 2000 分":"Reach 2000 points in Classic Endless","拍卖大师":"Auction Master","经典无尽达到 3333 分":"Reach 3333 points in Classic Endless","拍卖传奇":"Auction Legend","经典无尽达到 6666 分":"Reach 6666 points in Classic Endless","计时起步":"Timed Start","达成「计时目标 · 简单」":"Complete “Timed Target · Easy”","计时新手":"Timed Novice","计时目标 · 简单：1000 秒内完成":"Timed Target · Easy: Finish within 1000 seconds","计时进阶":"Timed Target Advanced","计时目标 · 简单：600 秒内完成":"Timed Target · Easy: Finish within 600 seconds","计时高手":"Timed Target Expert","计时目标 · 简单：300 秒内完成":"Timed Target · Easy: Finish within 300 seconds","挑战者":"Challenger","达成「计时目标 · 困难」":"Complete \"Timed Target · Hard\"","挑战达人":"Challenge Expert","计时目标 · 困难：1500 秒内完成":"Timed Target · Hard: Finish within 1500 seconds","挑战大师":"Challenge Master","计时目标 · 困难：1000 秒内完成":"Timed Target · Hard: Finish within 1000 seconds","时间之神":"God of Time","计时目标 · 困难：800 秒内完成":"Timed Target · Hard: Finish within 800 seconds","街机初探":"Arcade Explorer","街机模式最高分达到 100":"Reach a high score of 100 in Arcade Mode","街机新手":"Arcade Novice","街机模式最高分达到 500":"Reach a high score of 500 in Arcade Mode","街机达人":"Arcade Expert","街机模式最高分达到 1000":"Reach a high score of 1000 in Arcade Mode","街机高手":"Arcade Master","街机模式最高分达到 2000":"Reach a high score of 2000 in Arcade Mode","街机传奇":"Arcade Legend","街机模式最高分达到 3333":"Reach a high score of 3333 in Arcade Mode","极限入门":"Extreme Beginner","极限挑战达到 500 分":"Reach 500 points in Extreme Challenge","极限挑战":"Extreme Challenge","极限挑战达到 999 分":"Reach 999 points in Extreme Challenge","极限王者":"Extreme Champion","极限挑战达到 1666 分":"Reach 1666 points in Extreme Challenge","极限传说":"Extreme Legend","极限挑战达到 2333 分":"Reach 2333 points in Extreme Challenge","极限神话":"Extreme Myth","极限挑战达到 3333 分":"Reach 3333 points in Extreme Challenge","三千之约":"The 3000 Pact","达成一次 3000 的倍数":"Reach a multiple of 3000 once","全能玩家":"All-Rounder","玩过全部模式：经典无尽 / 计时 / 极限 / 街机 / 沙盒":"Play all modes: Classic Endless / Timed Target / Extreme Challenge / Arcade Mode / Sandbox Mode","拍卖狂人":"Auction Maniac","累计成功出价 1000 次":"Place 1000 successful bids in total","执着的作弊者":"Persistent Cheater","自然解锁所有模式后，还打开了作弊的「开启全模式」":"After naturally unlocking all modes, turn on the cheat \"Unlock All Modes\" anyway","纯净之心":"Pure Heart","解锁 50% 的商店升级项后，再打出一局纯净成绩":"Unlock 50% of the shop upgrades, then complete a Pure run","秘密发现":"Secret Discovery","第一桶金":"First Pot of Gold","累计获得 10 枚勋章":"Earn a total of 10 Medals","勋章收藏家":"Medal Collector","累计获得 100 枚勋章":"Earn a total of 100 Medals","挥金如土":"Spendthrift","在商店累计消费 100 勋章":"Spend a total of 100 Medals in the shop","起死回生":"Back from the Dead","第一次用勋章复活":"Use Medals to revive for the first time","名侦探":"Master Detective","第一次抓住小偷":"Catch a thief for the first time","大老板的认可":"Boss's Approval","完成一次大老板的要求":"Complete a Boss's request once","尾数猎人":"Ending Digit Hunter","触发一次「尾数 1」加成":"Trigger the \"Ending digit 1\" bonus once","鞭炮大师":"Firecracker Master","鞭炮累计炸飞 15 个错误选项":"Use Firecrackers to blast away 15 wrong options in total","西装革履":"Suit and Tie","穿西装时，让 15 位大老板为你抬价":"While wearing the Suit, get 15 Bosses to raise the price for you","大富豪驾到":"Here Comes the Tycoon","累计遇见 3 位大富豪":"Meet 3 Tycoons in total","极限幸存":"Extreme Survivor","在「极限场」撑到时间耗尽通关":"Clear the \"Extreme Arena\" by surviving until time runs out","街机大亨":"Arcade Tycoon","累计获得 500 街机币":"Earn 500 Arcade Coins in total","一掷千金":"High Roller","单局获得 30 街机币":"Earn 30 Arcade Coins in a single run","矿泉水品鉴师":"Mineral Water Connoisseur","矿泉水累计回复 5 点血量":"Mineral Water restores 5 HP in total","时间管理":"Time Management","用闹钟把倒计时叫停满 60 秒":"Use the Alarm Clock to pause the countdown for 60 seconds in total","手机党":"Phone Addict","开着手机的成功出价凑够 5 次":"Make 5 successful bids while the Phone is active","号令天下":"Rallying Cry","号召期间，NPC 帮你凑成 5 次升级":"During Upgrade Call, get NPCs to help you achieve 5 level-ups","已达成":"Achieved","存档":"Save","（当前）":"(current)","切到存档":"Switch to Save","🌞 明亮模式":"🌞 Light Mode","🌙 黑夜模式":"🌙 Dark Mode","✨ 数字高亮：开":"✨ Number Highlight: On","数字高亮：关":"Number Highlight: Off","🤚 左撇子模式：开":"🤚 Left-Handed Mode: On","🤚 左撇子模式：关":"🤚 Left-Handed Mode: Off","🔓 开启全模式：开":"🔓 Unlock All Modes: On","🔓 开启全模式：关":"🔓 Unlock All Modes: Off","💖 无限免费复活：开":"💖 Unlimited Free Revives: On","💖 无限免费复活：关":"💖 Unlimited Free Revives: Off","✨ 高亮可升级选项：开":"✨ Highlight Upgradeable Options: On","✨ 高亮可升级选项：关":"✨ Highlight Upgradeable Options: Off","存档码无效，无法导入。":"Invalid save code. Unable to import.","用这段存档码覆盖当前存档？":"Overwrite the current save with this save code?","覆盖":"Overwrite","确定重置当前存档？勋章、解锁和最佳记录都会清空。":"Are you sure you want to reset the current save? Medals, unlocks, and best records will all be cleared.","重置":"Reset","不限时":"No time limit","⏸ 暂停":"⏸ Pause","当前价格":"Current price","生长后价格":"Price after growth","等级 −1（选项也全部 −1）":"Level −1 (all options also −1)","%\" title=\"点一下扑灭\">🔥":"%\" title=\"Click once to extinguish\">🔥","🛡 尾数 0 护盾：剩":"🛡 Last digit 0 Shield:","次（尾数为 0 但不是 3 的倍数时自动免疫）":"left (automatically immune when the price ends in 0 but is not a multiple of 3)","🎁 下一轮额外 NPC 将出价":"🎁 Next round, an extra NPC will bid","✨ 15 的倍数连击：":"✨ Multiples of 15 combo:","🧪 沙盒 ·":"🧪 Sandbox ·","🔥 极限挑战 · 动态倒计时":"🔥 Extreme Challenge · Dynamic Countdown","⏳ 出价限时":"⏳ Bid Time Limit","（超时 −1 血并刷新选项）":"(Timeout: −1 HP and options refresh)","💰 现在结束可得":"💰 End now to earn","街机币":"Arcade Coins","📢 升级号召生效：":"📢 Upgrade Call active:","👔 西装生效：":"👔 Suit active:","📱 手机生效：":"📱 Phone active:","⏰ 闹钟：倒计时暂停中":"⏰ Alarm Clock: Countdown paused","😈 魔鬼交易：剩":"😈 Devil's Deal:","手 · 时间流速 ×1.8":"hands left · time speed ×1.8","\">🤖 机器人：":"\">🤖 Robot:","秒 ·":"s ·","收手成交":"Close Deal","🔥 火苗":"🔥 Flames","继续结算":"Continue to Settlement","💖 复活":"💖 Revive","\" id=\"fSettle\">结算":"\" id=\"fSettle\">Settle","…竞拍者正在思考…":"…Bidders are thinking…","大老板的要求：":"Boss's Request:","还剩":"You have","级":"levels","剩下":"You have","大老板的提醒：":"Boss's Warning:","有人的报价对不上号就立刻点「抓住小偷」！剩":"If someone's bid doesn't match, click \"Catch the Thief\" right away! You have","🔍 抓住小偷":"🔍 Catch the Thief","💖 本局第一次失败：可以花":"💖 First failure this run: you can spend","5 勋章":"5 Medals","复活":"to revive","复活后回到出价前，重新选择。":"After reviving, you return to before your bid and choose again.","你现在有":"You now have","放弃这局":"Give Up This Run","⚠️ 作弊已开启 · 本局不结算成绩":"⚠️ Cheats enabled · This run will not be scored","🏅 获得勋章 +":"🏅 Medals earned +","（用时":"(Time","秒 · 按时间奖励）":"s · time-based reward)","🏅 安慰奖 +":"🏅 Consolation prize +","（未达成目标，但分数达到了":"(Target not reached, but score reached","没有勋章":"No Medals","（未达成目标）":"(Target not reached)","🏅 膨胀模式 · 获得勋章 +":"🏅 Bloat Mode · Medals earned +","分 · 已减少 60%）":"pts · reduced by 60%)","💥 膨胀模式 · 没有勋章":"💥 Bloat Mode · No Medals","（满 10000 分才有；最高":"(Requires 10000 points; best","分）":"points)","🧪 沙盒模式 · 不保留成绩":"🧪 Sandbox Mode · Scores are not saved","💰 获得街机币 +":"💰 Arcade Coins earned +","🎮 街机模式不结算勋章 —— 可到街机商店用 10 街机币换 1 枚勋章。":"🎮 Arcade Mode does not award Medals —— exchange 10 Arcade Coins for 1 Medal at the Arcade Shop.","分 ÷ 1000 × 3 · 极限挑战）":"pts ÷ 1000 × 3 · Extreme Challenge)","🏅 每日挑战成功 · 获得勋章 +":"🏅 Daily Challenge cleared · Medals earned +","枚）":"medals)","（未达成目标，进度":"(Target not reached, progress","（这个玩法不计勋章）":"(This mode does not award Medals)","🌟 今日首次游玩这一模式 · 本局奖励 ×1.5！":"🌟 First time playing this mode today · This run's rewards ×1.5!","最终等级 Lv.":"Final Level Lv.","剩余":"Time left","奖励分 +":"Bonus points +","🕊️ 纯净成绩（本局未开启商店升级）":"🕊️ Pure score (no Shop upgrades enabled this run)","返回街机大厅":"Back to Arcade Lobby","前往街机商店":"Go to Arcade Shop","再来一局":"Play Again","返回菜单":"Back to Menu","🏅 勋章商店":"🏅 Medal Shop","← 返回":"← Back","📅 每日挑战":"📅 Daily Challenge","🗓️ 日历":"🗓️ Calendar","种子":"Seed","目标":"Target","补票进入：1 勋章":"Ticket entry: 1 Medal","⭐ 这一天的简单和困难都通过了。":"⭐ Both Easy and Hard for this day are cleared.","已全部完成 ⭐":"All done ⭐","开始每日挑战":"Start Daily Challenge","\" maxlength=\"24\" placeholder=\"自定义种子（9 位以上）\" style=\"flex:1;min-width:0\">":"\" maxlength=\"24\" placeholder=\"Custom seed (9+ characters)\" style=\"flex:1;min-width:0\">","换种子":"Change Seed","🎲 随机种子":"🎲 Random Seed","🔒 先打一次今天的挑战，解锁自定义种子。":"🔒 Play today's challenge once to unlock custom seeds.","最近成绩":"Recent Results","初始":"Starting","效果：":"Effects:","元 · 有勋章":"$ · Medals awarded","每手限时思考 · 时间到结算":"Timed thinking each turn · Score settles when time runs out","限时":"Time limit","🔒 先通过这个难度的计时目标":"🔒 Clear Timed Target on this difficulty first","🗓️ 每日挑战日历":"🗓️ Daily Challenge Calendar","月":"","✓ 完成简单或困难 · ⭐ 两个难度都完成":"✓ Cleared Easy or Hard · ⭐ Cleared both difficulties","点过去的日期可以补票进入（1 勋章）。":"Tap a past date to buy a ticket and enter (1 Medal).","成交！":"Sold!","成交价":"Sale price","🏆 声望升到 Lv.":"🏆 Prestige reached Lv.","声望 Lv.":"Prestige Lv.","经验":"EXP","流拍":"No Sale","不是 3 的倍数 —— NPC 纷纷弃权，你只好自己买下这颗宝石。没有任何奖励或损失。":"Not a multiple of 3 —— the NPCs all backed out, leaving you to buy the gem yourself. No rewards or losses.","返回拍卖场":"Back to Auction House","返回宝石大亨":"Back to Gem Tycoon","💎 宝石大亨":"💎 Gem Tycoon","批发市场声望 Lv.":"Wholesale Prestige Lv.","宝石":"Gems:","批发市场":"Wholesale Market","捡漏与十连抽":"Bargain Hunt & 10-Pulls","拍卖场":"Auction House","把宝石拍出好价":"Get a good price for your gems","背包":"Bag","颗":"owned","🛒 批发市场":"🛒 Wholesale Market","下次捡漏：":"Next Bargain Hunt:","分钟":"min","后。":"left.","有漏可捡！":"A bargain is ready!","普通十连抽 ·":"Standard 10-Pull ·","今日特定矿石十连抽 · 每次 15 勋章，对应矿石至少 4 颗":"Today's Featured Ore 10-Pull · 15 Medals each, with at least 4 of the featured ore guaranteed","十连抽（15 勋章）":"10-Pull (15 Medals)","背包里已有宝石":"Gems in Bag:","🔨 拍卖场":"🔨 Auction House","选一颗宝石上拍卖台。成交价 1:1 计入批发市场声望。":"Choose a gem to put up for auction. Sale price counts 1:1 toward Wholesale Prestige.","背包里还没有宝石。":"No gems in your Bag yet.","初始 Lv.":"Starting Lv.","\">上拍卖台":"\">Put Up for Auction","🎒 背包":"🎒 Bag","背包空空的。":"Your Bag is empty.","直接卖：+":"Sell now: +","\">去拍卖":"\">Auction","\">直接卖掉":"\">Sell Now","📚 图鉴":"📚 Compendium","\" data-ctab=\"npc\">🧑 竞拍者":"\" data-ctab=\"npc\">🧑 Bidder","\" data-ctab=\"item\">🎒 街机道具":"\" data-ctab=\"item\">🎒 Arcade Items","\" data-ctab=\"fx\">✨ 每日效果":"\" data-ctab=\"fx\">✨ Daily Effects","已遇见":"Encountered","位竞拍者":"bidders","未遇见":"Not Met","还没见过这位客人。":"You haven't met this guest yet.","遇见":"Met","已收录":"Collected","种道具":"items","未获得":"Not Obtained","去街机商店看看就知道啦。":"Visit the Arcade Shop to find out.","买":"Bought","街机币）":"Arcade Coins)","已见过":"Seen","种每日效果（每个日期每个难度首次通关 +1）":"Daily Effects (first clear of each date and difficulty gives +1)","在每日挑战里遇见它吧。":"Meet it in the Daily Challenge.","完成":"Completed","竞拍速算":"Triple Bid","🏅 勋章":"🏅 Medals","（含新手礼 10）":"(includes 10 from the new-player gift)","经典无尽":"Classic Endless","无限抬价 · 最高":"Unlimited bidding · Best","目标挑战 · 简单 3333 / 困难 9999":"Target challenge · Easy 3333 / Hard 9999","🔒 经典无尽达到 500 分解锁":"🔒 Reach 500 points in Classic Endless to unlock","动态倒计时 · 强制纯净 · 最高":"Dynamic countdown · Pure mode enforced · Best","🔒 经典无尽达到 2000 分解锁":"🔒 Reach 2000 points in Classic Endless to unlock","街机模式":"Arcade Mode","5 个场次 · 2~5 分钟 · 💰 街机币":"5 arenas · 2~5 min · 💰 Arcade Coins","🔒 经典无尽达到 1000 分解锁":"🔒 Reach 1000 points in Classic Endless to unlock","每日挑战":"Daily Challenge","今日种子":"Today's seed","· 计时目标 · 每天同一个种子":"· Timed Target · Same seed every day","宝石大亨":"Gem Tycoon","批发市场 · 拍卖场 · 背包 ｜ 声望 Lv.":"Wholesale Market · Auction House · Bag ｜ Prestige Lv.","🔒 图鉴解锁率达到 40%":"🔒 Compendium completion reaches 40%","📖 玩法说明":"📖 How to Play","📜 秘籍":"📜 Cheat Sheet","🏆 排行榜":"🏆 Leaderboard","🏅 成就":"🏅 Achievements","⚙️ 设置":"⚙️ Settings","标准规则 · 最高":"Standard Rules · Best","沙盒模式":"Sandbox Mode","自定义初始等级 / 选项数量 / 限时 / 特殊 NPC · 不保留成绩":"Custom starting Level / number of options / time limit / special NPCs · Scores not saved","🔒 玩一次经典无尽解锁":"🔒 Unlock by playing Classic Endless once","膨胀模式":"Bloat Mode","5000 元 · Lv.25 · 无商店加成 · 最高":"5000 $ · Lv.25 · No shop bonuses · Best","简单 · 3333":"Easy · 3333","最佳":"Best","困难 · 9999":"Hard · 9999","💰 街机币":"💰 Arcade Coins","🎫 今日购票机会还剩":"🎫 Ticket purchase chances left today:","每天可买 3 张门票（可攒）；机会用完了可用 1 勋章换 3 次。":"You can buy 3 tickets per day (they can be saved); once you're out of chances, trade 1 Medal for 3 more.","🔓 作弊 · 开启全模式：街机免门票，直接开始。":"🔓 Cheat · Unlock all modes: no ticket needed for Arcade, start right away.",">▶ 开始":">▶ Start","\">🎫 买门票":"\">🎫 Buy Tickets","🎟️ 门票":"🎟️ Tickets","不同场次需要对应场次的门票才能进场：新手场免费，其余 5 / 10 / 20 / 25 街机币。":"Each tier requires a ticket for that tier to enter: Beginner tier is free; the others cost 5 / 10 / 20 / 25 Arcade Coins.","每日 3 次购票机会（0 点重置）；门票买下后可以攒着，不会过期。":"3 ticket purchase chances per day (reset at midnight); purchased tickets can be saved and never expire.","🏅 用 1 勋章换 3 次额外购票机会":"🏅 Trade 1 Medal for 3 extra ticket purchase chances","额外购票机会可以累积，不随每天重置。":"Extra ticket chances accumulate and don't reset daily.","🎒 道具（最多选 3 种带入）":"🎒 Items (choose up to 3 to bring in)","已选：":"Selected:","🛒 街机商店（买道具 / 选道具 / 换勋章）":"🛒 Arcade Shop (buy items / select items / trade for Medals)","🛒 街机商店":"🛒 Arcade Shop","用街机币买道具（8 种），买好把最多 3 种「选入」就能带进街机模式。也可把街机币换成勋章。":"Use Arcade Coins to buy items (8 types). Once bought, select up to 3 to bring into Arcade Mode. You can also trade Arcade Coins for Medals.","币 买 1 个":"Coins for 1","🎁 惊喜道具":"🎁 Surprise Item","永久解锁街机模式的第 4 个道具槽：每局从 8 种道具里随机送你一种，可以免费用 2 次（不管你自己带了什么）。":"Permanently unlock the 4th item slot in Arcade Mode: each run gives you a random item from 8 types, free to use 2 times (no matter what you brought yourself).","💰 30 币 · 永久解锁":"💰 30 Coins · Permanently unlock","🏅 街机币换勋章":"🏅 Exchange Arcade Coins for Medals","💰 街机币：":"💰 Arcade Coins:","10 街机币 → 1 勋章":"10 Arcade Coins → 1 Medal","（街机模式本身不结算勋章）":"(Arcade Mode itself doesn't award Medals)","💰 10 币 → 1 勋章":"💰 10 Coins → 1 Medal","把街机币全换成勋章":"Exchange all Arcade Coins for Medals","🕊️ 纯净挑战":"🕊️ Pure Challenge","开启后：本局不启用任何商店强化，成绩记入「纯净」榜。":"When enabled: no shop upgrades are active this run, and scores are recorded on the \"Pure\" leaderboard.","当前：":"Current:","10 勋章":"10 Medals",">购买 +10 元（10 勋章）":">Buy +10 $ (10 Medals)",">解锁（":">Unlock (",">升级 Lv.":">Upgrade Lv.","✨ 已满级":"✨ Max Level","一句话":"In a Nutshell","每轮 NPC 先加价，你再选一个加价选项。出价后的价格要是":"Each round, the NPC raises the price first, then you choose a bid option. The price after bidding must be","3 的倍数":"a multiple of 3","，不然就失败。":", or you fail.","升级":"Level Up","凑到 30、300、3000 的倍数会升级——等级越高，选项越大。":"Reach a multiple of 30, 300, or 3000 to level up—the higher the Level, the bigger the options.","没得选了？点「等级 −1」：等级降 1，所有选项也跟着 −1，是死局时的退路。":"No moves left? Tap \"Level −1\": your Level drops by 1 and all options drop by 1 too—your escape from a dead end.","对手们":"Your Rivals","普通竞拍者出的价跟你的等级差不多；":"Ordinary Bidders bid about the same as your Level;","出手阔绰，出价能翻倍。":"Big spenders can bid double.","有时候 NPC 还会帮你把价格凑到能升级的位置。":"Sometimes an NPC will even help push the price to a level-up spot.","等级到 30 以后，说不定还会来一位":"Once your Level reaches 30, someone special might show up","——他的出价是普通人的五倍，还会顺手把接下来 3 轮的人都变成大老板！":"—his bid is five times an ordinary bidder's, and he'll turn everyone into a Boss for the next 3 rounds while he's at it!","等级高了以后，会遇到怪客人，大老板也可能给你出难题——到时候看仔细哦。":"At higher Levels, you'll meet weird customers, and the bosses may give you tricky problems too—so look closely!","玩一局就能拿勋章：无尽按分数折算（前 2000 分每 500 分 1 枚，2000~5000 每 750 分 1 枚，之后每 1000 分 1 枚）；计时目标按完成时间算（越快越多），简单保底 2 枚、困难保底 4 枚，失败也有安慰奖。每个模式（街机按场次）每天第一局奖励 ×1.5。勋章可以在商店买强化，还能在每局第一次失败时救你一次。":"Every run earns Medals: Endless converts Score into Medals (1 per 500 points for the first 2000; 1 per 750 from 2000 to 5000; then 1 per 1000). Timed Target is based on completion time (faster earns more), with a guaranteed 2 for Easy and 4 for Hard; even a failed run gives a consolation prize. The first run each day in each mode (each tier in Arcade) earns ×1.5 rewards. Medals can buy upgrades in the shop and can also revive you once on your first failure each run.","商店里还有「初始价格」「初始等级」，让你开局就更阔气。":"The shop also has \"Starting Price\" and \"Starting Level\" to give you a richer start.","🕊️ 不开任何商店强化来一局（或在商店里开「纯净挑战」），成绩会记进「纯净」榜。":"🕊️ Play a run without any shop upgrades (or enable \"Pure Challenge\" in the shop), and your score will be recorded on the \"Pure\" leaderboard.","模式":"Modes","♾️ 经典无尽 —— 一直拍到失败，看最高分。":"♾️ Classic Endless — keep bidding until you fail; go for the highest Score.","⏱️ 计时目标 —— 经典无尽达到 500 分后解锁：尽快达到简单 3333 或困难 9999。":"⏱️ Timed Target — unlock after reaching 500 points in Classic Endless: reach Easy 3333 or Hard 9999 as fast as you can.","🔥 极限挑战 —— 经典无尽达到 2000 分后解锁：初始 333 元 / Lv.3，每手都有动态倒计时（等级越高时间越多，价格越高时间越少），超时即败。强制纯净，勋章按同价位经典无尽的 3 倍发。":"🔥 Extreme Challenge — Unlocks after reaching 2000 points in Classic Endless: Start with 333 $ / Lv.3. Every round has a dynamic countdown (higher level = more time; higher price = less time); timeout means defeat. Pure Challenge is enforced, and Medals are awarded at 3× the Classic Endless rate for the same price tier.","🎮 街机模式 —— 经典无尽达到 1000 分后解锁：5 个场次（新手 2 分钟 / 高手 3 分钟 / 专家 4 分钟 / 大师 5 分钟 / 极限场 4 分钟），都是 10 元起，初始 Lv.3/5/8/10/8，血量 4/3/2/2/2，街机币倍率 ×0.8/1/1.1/1.2/1.8，门票 0/5/10/20/25 街机币。极限场在专家场基础上把「等级 −1」改成「等级 −2」，并且每手只有 15 秒倒计时——超时立刻扣 1 血、刷新选项、重新计时。":"🎮 Arcade Mode — Unlocks after reaching 1000 points in Classic Endless: 5 arenas (Novice 2 min / Veteran 3 min / Expert 4 min / Master 5 min / Extreme 4 min), all start at 10 $, with starting Lv.3/5/8/10/8, HP 4/3/2/2/2, Arcade Coin multipliers ×0.8/1/1.1/1.2/1.8, and entry fees of 0/5/10/20/25 Arcade Coins. The Extreme arena is based on Expert but changes \"Level −1\" to \"Level −2\", and each round has only a 15-second countdown—on timeout, you immediately lose 1 HP, options refresh, and the timer restarts.","每天 3 次购票机会（可攒票），用光可花 1 勋章换 3 次机会。不给勋章，但能挣街机币：撑到时间结束按 分数÷50 发，血量耗尽按 分数÷max(100, 1000−剩余秒×9) 发，再乘场次倍率；10 街机币可在街机商店换 1 枚勋章。街机里特殊 NPC 的出现概率 ×1.3。街机商店有 8 种道具：升级号召、鞭炮、西装、矿泉水、手机、闹钟、魔鬼交易、机器人，最多带 3 种入场。":"You get 3 ticket-purchase chances per day (tickets can be saved); once they're used up, spend 1 Medal for 3 more chances. No Medals are awarded, but you can earn Arcade Coins: survive until time runs out to receive Score÷50; run out of HP to receive Score÷max(100, 1000−seconds remaining×9), then multiply by the arena multiplier. 10 Arcade Coins can be exchanged for 1 Medal at the Arcade Shop. In Arcade, special NPCs have an appearance rate of ×1.3. The Arcade Shop has 8 items: Upgrade Call, Firecrackers, Suit, Mineral Water, Phone, Alarm Clock, Devil's Deal, and Robot. You can take at most 3 types into an arena.","💥 膨胀模式 —— 藏起来的彩蛋，从高位开始试手。":"💥 Bloat Mode — A hidden Easter egg—start out with high digits to get a feel for it.","🧪 沙盒模式 —— 玩过经典无尽后解锁，自选参数练手，不记录成绩。":"🧪 Sandbox Mode — Unlocks after you've played Classic Endless. Choose your own parameters to practice; scores are not recorded.","基础技巧":"Basic Tips","判断 3 的倍数：把各位数字加起来，能被 3 整除就行。":"Test for multiples of 3: add the digits together; if the sum is divisible by 3, the number is too.","算出「还差多少才凑成 3 的倍数」，再去选项里挑。":"Work out how far you are from a multiple of 3, then pick the matching option.","优先选能升级的选项（30、300、3000 的倍数）；都没有就挑最大的。":"Prioritize options that can level you up (multiples of 30, 300, or 3000); if there are none, pick the largest.","高阶技巧":"Advanced Tips","「忽略法」：3、6、9、0 可以直接丢；1+2、4+5、7+8 加起来也是 3 的倍数，也能丢。":"The \"ignore\" method: 3, 6, 9, and 0 can be discarded right away; 1+2, 4+5, and 7+8 also add up to multiples of 3, so you can discard those too.","趁 NPC 出价的时候，提前算好接下来该选哪个。":"While the NPC is bidding, work out in advance which option to choose next.","「等级 −1」是死局时的退路——只是选项也会跟着 −1。":"\"Level −1\" is a fallback when you're stuck—but the options also drop by 1.","小道消息":"Rumors","💎 听说在首页把那颗钻石…多点几下？":"💎 They say tapping that diamond on the home page... a few more times might do something?","🌿 商店的强化可以随时关掉。全部关掉再玩，就是「纯净」的挑战。":"🌿 Shop upgrades can be turned off at any time. Turn them all off before playing for the \"Pure\" challenge.","每个模式的成绩都会记录在这里（按模式各自排名，最多保留 30 条，含达成时间）。":"Scores for each mode are recorded here (ranked separately by mode; up to 30 entries kept, including completion time).","暂无记录 —— 去玩一局吧！":"No records yet — go play a round!","统计":"Statistics","已玩":"Played","暂停中":"Paused","游戏已暂停 · 本次消耗 1 次「完整暂停」":"Game paused · This run used 1 \"Full Pause\"","完整暂停次数已用完：本局的倒计时仍在继续！":"No Full Pauses left: this run's countdown is still running!","完整暂停剩余":"Full Pauses Remaining","/ 2 次（每 6 小时刷新）":"/ 2 (refreshes every 6 hours)","▶ 继续游戏":"▶ Continue Game","💾 保存退出":"💾 Save & Exit","🏁 立刻成交（结算）":"🏁 Deal Now (Settle)","🎨 外观":"🎨 Appearance","😈 作弊选项":"😈 Cheat Options","⚠️ 只要开启任意一项作弊，本局就":"⚠️ If you enable any cheat, this run will","不结算":"not be settled","：没有勋章、不记成绩、不上榜。":": no Medals, no score recorded, and no Leaderboard entry.","💾 存档":"💾 Save Data","当前：存档":"Current: Save","＋ 新建存档栏位":"＋ New Save Slot","存档码":"Save Code","复制存档码":"Copy Save Code","导入存档码：":"Import Save Code:","导入（覆盖当前存档）":"Import (Overwrite Current Save)","重置当前存档":"Reset Current Save","自定义参数":"Custom Parameters","想练什么就调什么——这里不保存成绩，也没有勋章。":"Set whatever you want to practice—no scores are saved here, and no Medals are awarded.","选项数量":"Number of Options","每题限时":"Time Limit per Question","特殊 NPC":"Special NPCs","沙盒里不受等级限制：想让谁出现、出现多少次，自己说了算。":"Sandbox has no level limits: you decide who appears and how often.","> 大老板":"> Boss","出现概率":"Appearance Rate","> 穷光蛋":"> Pauper","> 大老板的要求（等级 ≥20 后）":"> Boss's Requests (Level ≥20)","提出概率":"Request Chance","> 大富豪（等级 ≥30 后 / 沙盒不限）":"> Tycoon (Level ≥30 / Unrestricted in Sandbox)","⚠️ 沙盒模式不保留成绩（无勋章、不上榜）。":"⚠️ Sandbox Mode does not save scores (no Medals, no Leaderboard entry).","开始游戏":"Start Game","点一下扑灭":"Click once to extinguish","自定义种子（9 位以上）":"Custom Seed (9+ digits)","把存档码粘贴到这里":"Paste Save Code here","中文":"Chinese","🎒 街机道具":"🎒 Arcade Items","✨ 每日效果":"✨ Daily Effects","每日效果":"Daily Effects","解锁（":"Unlock (","购买 +10 元（10 勋章）":"Buy +10 $ (10 Medals)","▶ 开始":"▶ Start","开始":"Start","买门票":"Buy Ticket","门票":"Ticket","大老板的要求（等级 ≥20 后）":"Boss's Requests (Level ≥20)","大富豪（等级 ≥30 后 / 沙盒不限）":"Tycoon (Level ≥30 / Unrestricted in Sandbox)","效果":"Effect","（":"(","）":")","，":", ","。":". ","、":", ","；":"; ","：":": ","「":"\"","」":"\"","简体中文":"简体中文","初始价":"Starting Price","切换至今日种子":"Switch to Today's Seed","🔨 拍卖官：到顶了！各位还有更高的吗？……没有，那就成交了！（成交）":"🔨 Auctioneer: We've hit the cap! Any higher bids? ... None. Then it's a deal! (Sold)","🔨 拍卖官：这位贵客收手了——那就成交了！（成交）":"🔨 Auctioneer: Our guest is stopping here — then it's a deal! (Sold)","竞拍者1：不是 3 的倍数啊……（放弃）":"Bidder1: Not a multiple of 3... (Gives up)","竞拍者1：这么便宜？该不会是假货吧？":"Bidder1: So cheap? Could this be a fake?","竞拍者1：别别别，我有良心，这种生意坚决不做！":"Bidder1: No, no—I have a conscience. I won't do that kind of business!","（成交）":"(Sold)","（放弃）":"(Gives up)","这么便宜？该不会是假货吧？":"So cheap? Could this be a fake?","别别别，我有良心，这种生意坚决不做！":"No, no—I have a conscience. I won't do that kind of business!","？":"?","！":"!","本次":"This time","本次 ":"This time ","确认出售":"Confirm Sale","已出售":"Sold","已出售 ":"Sold ","勋章不足":"Not enough Medals","勋章不足 ":"Not enough Medals ","勋章不足 10。":"Not enough Medals (10).","· 有勋章":"· Medals awarded","普通十连抽（":"Regular 10-Pull (","请选择品质。":"Please select a quality.","请选择宝石类型。":"Please select a gem type.","颗宝石，获得":" gems and earned","颗宝石，获得 ":" gems and earned ","勋章（今日已抽":"Medals (drawn today:","勋章（今日已抽 ":"Medals (drawn today: ","竞拍速算 · 网页版":"Triple Bid · Web Edition","没有符合条件的宝石。":"No gems match the filter.","次，每次 +40%）":" times; +40% each time)","颗 · 直接出售比例：":" · Direct Sell Rate: ","颗宝石，共 +":" gems for +","背包空间不足，需要 10 个空位。":"Not enough bag space—10 empty slots needed.","背包已满。请先出售宝石，或扩充背包。":"Bag is full. Sell some gems or expand your bag first.","将出售":"Selling","将出售 ":"Selling ","背包容量：":"Bag Capacity: ","当前直接出售比例：":"Current Direct Sell Rate: ","背包已扩到上限 150 颗。":"Bag capacity is maxed out at 150.","按类型与品质筛选":"Filter by Type and Quality","宝石类型（可多选）":"Gem Types (multi-select)","只会出售同时符合所选类型与所选品质的宝石。":"Only gems matching both the selected types and qualities will be sold.","品质（可多选）":"Qualities (multi-select)","查看并出售符合的宝石":"Review and Sell Matching Gems","全部":"All","扩充背包 +5 容量（10 勋章）":"Expand Bag +5 Capacity (10 Medals)","批量直接出售":"Bulk Direct Sell","🧹 批量直接出售":"🧹 Bulk Direct Sell","去拍卖":"Go to Auction","直接卖掉":"Sell Now","打包拍卖":"Bundle Auction","🧺 打包拍卖":"🧺 Bundle Auction","🧺 打包拍卖（选 5 颗）":"🧺 Bundle Auction (Pick 5)","今日打包拍卖剩余：":"Bundle Auctions left today: "," / 2 次。":" / 2.","上拍卖台":"Put Up for Auction","今日直接出售：":"Direct Sells Today: ","直接出售比例：":"Direct Sell Rate: ","今日还可直接出售：":"Direct sells still available today: "," / 20 颗。":" / 20.","今日剩余次数：":"Attempts left today: "," / 2。选择 5 颗一起打包拍卖。":" / 2. Pick 5 gems to bundle.","基础数据取成交价上限最低 3 颗的平均；拍卖词条取最高的 3 颗叠加。成交时 5 颗一起按成交价 ×3.5 售出。":"Base stats are the average of the 3 lowest caps; the 3 highest-cap gems contribute their combined rules. On a sale, all 5 gems are sold at deal price ×3.5.","今日打包拍卖次数已用完（流拍也算次数）。":"All Bundle Auction attempts for today are used up (failed auctions count too).","开始打包拍卖":"Start Bundle Auction","最多只能选 5 颗。":"You can select at most 5 gems.","请选择正好 5 颗宝石。":"Please select exactly 5 gems.","今日打包拍卖次数已用完（每天最多 2 次）。":"All Bundle Auction attempts for today are used up (max 2 per day).","请选择 5 颗不同的宝石。":"Please select 5 different gems.","每种每天限购 1 次":"each limited to once per day","今日已购":"Bought today","（今日已购）":" (Bought today)","宝石猎人":"Gem Hunter","在宝石大亨中获得第一颗宝石":"Obtain your first gem in Gem Tycoon","第一槌成交":"First Hammer Deal","在宝石大亨中拍卖成交一次":"Complete one Gem Tycoon auction","打包行家":"Bundle Expert","完成一次打包拍卖成交":"Complete one Bundle Auction sale","紫晶初现":"Amethyst Appears","在每日挑战中遇见紫晶":"Encounter Amethyst in Daily Challenge","珍珠海浪":"Pearl Wave","在每日挑战中遇见珍珠":"Encounter Pearl in Daily Challenge","琥珀时光":"Amber Time","在每日挑战中遇见琥珀":"Encounter Amber in Daily Challenge","星期四的客人":"Thursday Guest","遇见大胖":"Meet Big Guy","午夜来客":"Midnight Visitor","遇见夜猫子":"Meet Night Owl","阿飘路过":"Ghostie Passes By","遇见阿飘":"Meet Ghostie","小精灵的祝福":"Fairy Blessing","遇见小精灵":"Meet the Fairy","贵宾驾到":"VIP Arrives","遇见 60倍贵宾":"Meet VIP 60","每日首胜":"First Daily Win","完成任意一次每日挑战":"Complete any Daily Challenge","声望 Lv.5":"Prestige Lv.5","宝石大亨的批发市场声望达到 Lv.5":"Reach Wholesale Prestige Lv.5 in Gem Tycoon","🔒 完成 25 个成就解锁":"🔒 Unlock by completing 25 Achievements","打包 5 颗 · 成交价 ":"Bundle of 5 · Deal "," 元 × 3.5 → 声望 +":" $ × 3.5 → Prestige +","背包空间不足，需要 ":"Not enough bag space—need "," 个空位。":" empty slots.","今日直接出售数量已用完（每天最多 20 颗）。":"Direct-sell limit reached for today (max 20 gems per day).","今日最多还能直接出售 ":"You can directly sell "," 颗；请减少选择。":" more gems today; please select fewer.","30 的倍数多 1！升 1 级！":"One more than 30! Level +1!","300 的倍数多 1！升 3 级！":"One more than 300! Level +3!","3000 的倍数多 1！升 10 级！":"One more than 3000! Level +10!","在宝石大亨中获得过每一种类型的宝石":"Obtain every type of gem in Gem Tycoon","完美宝石":"Perfect Gem","获得 5 次 S 级品质的宝石":"Obtain five S-grade gems","每日挑战 10 次":"Daily Challenge ×10","累计完成每日挑战 10 次":"Complete the Daily Challenge 10 times in total","每日挑战 30 次":"Daily Challenge ×30","累计完成每日挑战 30 次":"Complete the Daily Challenge 30 times in total","每日挑战 66 次":"Daily Challenge ×66","累计完成每日挑战 66 次":"Complete the Daily Challenge 66 times in total","每日挑战 111 次":"Daily Challenge ×111","累计完成每日挑战 111 次":"Complete the Daily Challenge 111 times in total","全图鉴收藏家":"Compendium Collector","解锁图鉴中的全部条目":"Unlock every entry in the Compendium","种子探索者":"Seed Explorer","在每日挑战尝试过 5 个不同的种子":"Try 5 different seeds in Daily Challenge","种子收藏家":"Seed Collector","在每日挑战尝试过 25 个不同的种子":"Try 25 different seeds in Daily Challenge","种子大师":"Seed Master","在每日挑战尝试过 100 个不同的种子":"Try 100 different seeds in Daily Challenge","声望 Lv.3":"Prestige Lv.3","宝石大亨的批发市场声望达到 Lv.3":"Reach Wholesale Prestige Lv.3 in Gem Tycoon","声望 Lv.10":"Prestige Lv.10","宝石大亨的批发市场声望达到 Lv.10":"Reach Wholesale Prestige Lv.10 in Gem Tycoon","声望 Lv.15":"Prestige Lv.15","宝石大亨的批发市场声望达到 Lv.15":"Reach Wholesale Prestige Lv.15 in Gem Tycoon","声望 Lv.20":"Prestige Lv.20","宝石大亨的批发市场声望达到 Lv.20":"Reach Wholesale Prestige Lv.20 in Gem Tycoon","声望 Lv.33":"Prestige Lv.33","宝石大亨的批发市场声望达到 Lv.33":"Reach Wholesale Prestige Lv.33 in Gem Tycoon","暂停过于频繁，计时器无法暂停":"Paused too frequently — timers cannot be paused."};
 var EN_RE = null;
 var _enMo = null;
 function enTranslate(s) {
@@ -1173,6 +1216,21 @@ function reverseLevelUpFor(np) {
   var m = np - 1;
   return m % 3000 === 0 ? 10 : (m % 300 === 0 ? 3 : (m % 30 === 0 ? 1 : 0));
 }
+function multHit(n, mod, rev) { return rev ? (n > 1 && (n - 1) % mod === 0) : (n % mod === 0); }
+function m111GainFor(n, rev) {
+  var lv = lvlOf('m111');
+  if (lv <= 0 || !isOn('m111')) return 0;
+  if (multHit(n, 111, rev)) return 1;
+  if (lv >= 3 && hasTripleSame(n)) return 1;
+  return 0;
+}
+function m111GainForNpc(n, rev) {
+  var lv = lvlOf('m111');
+  if (lv < 2 || !isOn('m111')) return 0;
+  if (multHit(n, 111, rev)) return 1;
+  if (lv >= 3 && hasTripleSame(n)) return 1;
+  return 0;
+}
 function reverseUpText(n) {
   if (n >= 10) return '3000 的倍数多 1！升 10 级！';
   if (n >= 3) return '300 的倍数多 1！升 3 级！';
@@ -1185,20 +1243,6 @@ function levelUpBanner(gain) {
   return '30 的倍数！升一级！';
 }
 function hasTripleSame(n) { return /(\d)\1\1/.test(String(n)); }
-function m111GainFor(n) {
-  var lv = lvlOf('m111');
-  if (lv <= 0 || !isOn('m111')) return 0;
-  if (n % 111 === 0) return 1;
-  if (lv >= 3 && hasTripleSame(n)) return 1;
-  return 0;
-}
-function m111GainForNpc(n) {
-  var lv = lvlOf('m111');
-  if (lv < 2 || !isOn('m111')) return 0;
-  if (n % 111 === 0) return 1;
-  if (lv >= 3 && hasTripleSame(n)) return 1;
-  return 0;
-}
 
 /* 数值来自原版：
    NPC 加价范围 = [level, level + d]（level>85 → 85~100）；
@@ -1239,12 +1283,12 @@ function arenaOf(id) {
 
 /* 街机道具（8 种） */
 var ARCADE_ITEMS = [
-  { id: 'callForUpgrade', icon: '📢', name: '升级号召', desc: '20 秒内 NPC 升级概率提升至 80%', price: 4 },
+  { id: 'callForUpgrade', icon: '📢', name: '升级号召', desc: '接下来 5 手：每手都会有 NPC 帮你升级', price: 4 },
   { id: 'firecracker', icon: '🧨', name: '鞭炮', desc: '炸掉错误选项；全错则跳过本轮重新生成', price: 2 },
   { id: 'suit', icon: '👔', name: '西装', desc: '30 秒内所有 NPC 变成大老板；下一手立刻遇到一位大富豪', price: 4 },
   { id: 'water', icon: '💧', name: '矿泉水', desc: '回复 1 点血量', price: 2 },
   { id: 'phone', icon: '📱', name: '手机', desc: '30 秒内高亮能达成 30 倍数的选项', price: 4 },
-  { id: 'clock', icon: '⏰', name: '闹钟', desc: '暂停街机主倒计时 + 极限场每手倒计时 20 秒', price: 6 },
+  { id: 'clock', icon: '⏰', name: '闹钟', desc: '暂停场上所有道具与计时器 20 秒', price: 8 },
   { id: 'devil', icon: '😈', name: '魔鬼交易', desc: '接下来 10 手：NPC 出价与升级级数 ×2，但时间流速 ×1.8', price: 5 },
   { id: 'robot', icon: '🤖', name: '超级全自动出价机器人3000', desc: '40 秒内：选项出现 5 秒后自动替你出价（这手不算升级）；碰到只能「等级 −1」就死机，等你手动出手', price: 4 }
 ];
@@ -1332,6 +1376,7 @@ async function startGame(mode, diff) {
   if (isGemAuction) pureOn = false;
   var anyOn = SPECIALS.some(function (s) { return isOnRaw(s.id); });
   var isPure = !isBloat && !isSandbox && !isExtreme && !isArcade && !isDaily && (pureOn || !anyOn);
+  var endlessTimedSec = (mode === 'endless' && !pureOn && isOnRaw('endlessTimed')) ? endlessTimedPick() : 0;
   G = {
     mode: mode,                       // 'endless' | 'timed' | 'bloat' | 'sandbox' | 'extreme'
     diff: diff || null,
@@ -1365,12 +1410,13 @@ async function startGame(mode, diff) {
     arenaTimerId: null,
     arenaDeadline: 0,
     downStep: isArcade ? (arena.downStep || 1) : 1,
-    perTurnLimit: isArcade ? (arena.perTurn || 0) : 0,
+    perTurnLimit: isArcade ? (arena.perTurn || 0) : endlessTimedSec,
+    endlessTimeLimit: endlessTimedSec,
     hp: isArcade ? arena.hp : 0,
     hpMax: isArcade ? arena.hp : 0,
     carry: isArcade ? (save.arcadeSelected || []).slice() : [],
     surprise: (isArcade && save.surpriseUnlocked) ? { id: ARCADE_ITEMS[Math.floor(Math.random() * ARCADE_ITEMS.length)].id, left: 2 } : null,
-    buffCallEnd: 0,
+    buffCallLeft: 0,
     buffSuitEnd: 0,
     buffPhoneEnd: 0,
     clockFreezeEnd: 0,
@@ -1695,6 +1741,10 @@ function renderWishes() {
   if (isOn('m15') && g.combo15 > 0) bits += '<div class="buff">✨ 15 的倍数连击：' + g.combo15 + ' / ' + m15Need() + '</div>';
   if (g.mode === 'sandbox') bits += '<div class="buff">🧪 沙盒 · ' + g.optionCount + ' 个选项' + (g.timeLimit > 0 ? ' · 每题限时 ' + g.timeLimit + ' 秒 <span id="gSbxClock" style="color:var(--gold);font-weight:700"></span>' : ' · 无时间限制') + '</div>';
   if (g.mode === 'extreme') bits += '<div class="buff">🔥 极限挑战 · 动态倒计时 <span id="gExtClock" style="color:var(--gold);font-weight:700"></span></div>';
+  if (g.mode === 'endless' && g.perTurnLimit) {
+    var al0 = g.arenaDeadline ? Math.max(0, (g.arenaDeadline - Date.now()) / 1000).toFixed(1) : Number(g.perTurnLimit).toFixed(1);
+    bits += '<div class="buff">⏳ 每手限时 <span id="gArenaClock" style="color:var(--gold);font-weight:700">' + al0 + ' 秒</span> · 超时失败</div>';
+  }
   if (g.mode === 'arcade') {
     var arcA = arenaOf(g.diff);
     var hh = '';
@@ -1702,16 +1752,7 @@ function renderWishes() {
     bits += '<div class="buff">🎮 ' + arcA.name + ' · ' + (arcA.time / 60) + ' 分钟 · ' + hh + '（' + g.hp + '/' + g.hpMax + '）</div>';
     if (g.perTurnLimit) bits += '<div class="buff">⏳ 出价限时 <span id="gArenaClock" style="color:var(--gold);font-weight:700"></span>（超时 −1 血并刷新选项）</div>';
   bits += '<div class="buff">💰 现在结束可得 ' + Math.floor((g.price + g.bonus) / 50 * arcA.mult) + ' 街机币</div>';
-  var nowA = Date.now();
-  if (g.buffCallEnd > nowA) bits += '<div class="buff">📢 升级号召生效：<span id="gCdCallTxt"></span> 秒<div class="cdrow on"><i id="gCdCallFill"></i></div></div>';
-  if (g.buffSuitEnd > nowA) bits += '<div class="buff">👔 西装生效：<span id="gCdSuitTxt"></span> 秒<div class="cdrow on"><i id="gCdSuitFill"></i></div></div>';
-  if (g.buffPhoneEnd > nowA) bits += '<div class="buff">📱 手机生效：<span id="gCdPhoneTxt"></span> 秒<div class="cdrow on"><i id="gCdPhoneFill"></i></div></div>';
-  if (g.clockFreezeEnd > nowA) bits += '<div class="buff">⏰ 闹钟：倒计时暂停中 <span id="gCdClockTxt"></span> 秒<div class="cdrow on"><i id="gCdClockFill"></i></div></div>';
-  if (g.devilLeft > 0) bits += '<div class="buff">😈 魔鬼交易：剩 <span id="gCdDevilTxt">' + g.devilLeft + '</span> 手 · 时间流速 ×1.8<div class="cdrow on"><i id="gCdDevilFill" style="width:' + (g.devilLeft * 10) + '%"></i></div></div>';
-  if (g.robotEnd > nowA || g.robotDead) {
-    bits += '<div class="buff' + (g.robotDead ? ' deadbuff' : '') + '">🤖 机器人：' + (g.robotDead ? '💥 死机了！等你手动完成这一手…' : '<span id="gCdRobotTxt"></span> 秒 · <span id="gCdRobotWaitTxt"></span>') + '<div class="cdrow on' + (g.robotDead ? ' warn' : '') + '"><i id="gCdRobotFill"></i></div></div>';
   }
-}
   if (g.mode === 'daily') {
     var dm = g.dailyMode;
     if (g.gemAuction && !g.ended && g.phase !== 'timeup') {
@@ -1722,7 +1763,11 @@ function renderWishes() {
         bits += '<div class="buff">💎 ' + (gg0 ? gemLabel(gg0) + ' · ' : '') + '上限 ' + g.target + ' 元 <button class="btn small" id="gGemStop">收手成交</button></div>';
       }
     }
-    bits += '<div class="buff">⏳ <span id="gDailyClock" style="color:var(--gold);font-weight:700"></span><div class="cdrow on"><i id="gDailyFill"></i></div></div>';
+    var dailyFillPct = 0;
+  if (g.dailyMode === 'timed') dailyFillPct = g.dailyTimeLeft / Math.max(0.01, g.dailyTimeLimit) * 100;
+  else if (g.dailyMode === 'endless') dailyFillPct = g.dailyEndlessTimer / Math.max(0.01, g.dailyTimerFull || 15) * 100;
+  else dailyFillPct = g.price / Math.max(1, g.target || 1) * 100;
+  bits += '<div class="buff">⏳ <span id="gDailyClock" style="color:var(--gold);font-weight:700"></span><div class="cdrow on"><i id="gDailyFill" style="width:' + Math.max(0, Math.min(100, dailyFillPct)) + '%"></i></div></div>';
     if (dailyHas('fire')) bits += '<div class="buff">🔥 火苗 ' + g.dailyFires + ' 个' + (g.dailyFires >= 3 ? ' · 时间 ×2' : ' · 满 3 个时间 ×2') + (g.dailyFires > 0 ? ' · 点🔥扑灭' : '') + '</div>';
   }
   var ov0 = document.getElementById('gWishOverflow');
@@ -1743,7 +1788,7 @@ function renderItems() {
     var d = id ? arcadeItemDef(id) : null;
     if (!d) { html += '<div class="itemSlot plus">➕</div>'; continue; }
     var n = (save.arcadeItems && save.arcadeItems[id]) || 0;
-    var active = (id === 'callForUpgrade' && g.buffCallEnd > now) ||
+    var active = (id === 'callForUpgrade' && g.buffCallLeft > 0) ||
       (id === 'suit' && g.buffSuitEnd > now) ||
       (id === 'phone' && g.buffPhoneEnd > now) ||
       (id === 'clock' && g.clockFreezeEnd > now) ||
@@ -1759,7 +1804,7 @@ if (save.surpriseUnlocked && g.surprise) {
   var sid = g.surprise.id;
   var sd = arcadeItemDef(sid);
   if (sd) {
-    var sa = (sid === 'callForUpgrade' && g.buffCallEnd > now) ||
+    var sa = (sid === 'callForUpgrade' && g.buffCallLeft > 0) ||
       (sid === 'suit' && g.buffSuitEnd > now) ||
       (sid === 'phone' && g.buffPhoneEnd > now) ||
       (sid === 'clock' && g.clockFreezeEnd > now) ||
@@ -1785,15 +1830,16 @@ function useArcadeItem(id, src) {
   var d = arcadeItemDef(id);
   var n = isSurprise ? g.surprise.left : ((save.arcadeItems && save.arcadeItems[id]) || 0);
   if (!d || n <= 0) return;
+  if (g.phase !== 'player' && id !== 'water') return;
   var now = Date.now();
   if (!save.flags) save.flags = {};
 
   if (id === 'callForUpgrade') {
-    if (g.buffCallEnd > now) return;
+    if (g.buffCallLeft > 0) return;
     if (isSurprise) { g.surprise.left = g.surprise.left - 1; } else { save.arcadeItems[id] = n - 1; }
-    g.buffCallEnd = now + 20000;
+    g.buffCallLeft = 5;
     save.flags.call = true;
-    addLog('spec', '📢 使用升级号召！20 秒内 NPC 升级概率 80%');
+    addLog('spec', '📢 使用升级号召！接下来 5 手，每手都会有 NPC 帮你升级！');
   } else if (id === 'suit') {
     if (g.buffSuitEnd > now) return;
     if (isSurprise) { g.surprise.left = g.surprise.left - 1; } else { save.arcadeItems[id] = n - 1; }
@@ -1889,7 +1935,7 @@ if (playBox) {
       if (g.mode === 'daily' && dailyHas('water') && (g.dailyWaterIdx || []).indexOf(i) >= 0) {
         return '<button class="opt watered"' + st + ' disabled>💧</button>';
       }
-      var up = hl && levelUpFor(g.price + x) > 0;
+      var up = hl && (g.mode === 'daily' && dailyHas('reverseRule') ? reverseLevelUpFor(g.price + x) : levelUpFor(g.price + x)) > 0;
       return '<button class="opt' + (up ? ' uplight' : '') + '"' + st + ' data-x="' + x + '">+' + x + ' 元' + (up ? ' ✨' : '') + '</button>';
     }).join('');
     if (g.emeraldAnimating) {
@@ -1944,7 +1990,7 @@ function startTimer() {
    NPC 回合
    ============================================================ */
 function beginRound() {
-  if (!G || G.ended) return;
+  if (!G || G.ended || G.phase !== 'npc') return;
   var g = G;
   g.phase = 'npc';
   g.options = [];
@@ -1953,13 +1999,16 @@ function beginRound() {
   var idx = 0;
 
   function tick() {
-    if (G !== g || g.ended) return;
+    if (G !== g || g.ended || g.phase !== 'npc') return;
     if (g.paused) { setTimeout(tick, 200); return; }
     if (idx < evs.length) {
       applyNpcEvent(evs[idx++]);
+      if (G !== g || g.ended || g.phase !== 'npc') return;
       renderAll();
       setTimeout(tick, 420 + Math.floor(Math.random() * 260));
     } else {
+      if (g.buffCallLeft > 0) g.buffCallLeft -= 1;
+      if (g.devilLeft > 0) g.devilLeft -= 1;
       g.phase = 'player';
       genPlayerOptions();
       renderAll();
@@ -1976,6 +2025,7 @@ function beginRound() {
 function genNpcEvents() {
   var g = G;
   var ancientOn = dailyHas('ancient');
+  var dailyRev = g.mode === 'daily' && dailyHas('reverseRule');
   var r = Math.random();
   var n = r < 0.2 ? 1 : r < 0.7 ? 2 : 3;
 
@@ -1983,7 +2033,7 @@ function genNpcEvents() {
   var simPrice = g.price;
   var simLevel = g.level;
   var helpProb = helpChance(g.price);   // 以本轮开始时的价格为准
-  if (g.buffCallEnd && g.buffCallEnd > Date.now()) helpProb = 0.8;
+  if (g.buffCallLeft > 0) helpProb = 1;
   if (g.mode === 'daily' && !g.gemAuction) helpProb = 0.10;
   var sbx = g.mode === 'sandbox' ? sandboxCfg : null;
   var arcadeMul = g.mode === 'arcade' ? 1.3 : 1;
@@ -2012,6 +2062,7 @@ function genNpcEvents() {
   var owlP = 0.04 * arcadeMul;
   var fairyP = 0.01 * arcadeMul;
   var dapangSeen = false;
+  var callHelped = false;
 
   // 逐个 NPC 用「当时的价格 / 等级」顺序计算（和原版一致）
   for (var i = 0; i < n; i++) {
@@ -2061,10 +2112,11 @@ function genNpcEvents() {
     var helped = false;
     if (type !== 'poor' && type !== 'tycoon' && type !== 'dapang' && type !== 'ghost' && type !== 'owl' && Math.random() < helpProb) {
       var opts = [];
-      for (var v = rg.min; v <= rg.max; v++) if (levelUpFor(simPrice + v) > 0) opts.push(v);
+      for (var v = rg.min; v <= rg.max; v++) { var testNp = simPrice + (devilOn ? v * 2 : v); if ((dailyRev ? reverseLevelUpFor(testNp) : levelUpFor(testNp)) > 0) opts.push(v); }
       if (opts.length) {
         amt = opts[Math.floor(Math.random() * opts.length)];
         helped = true;
+        callHelped = true;
       }
     }
     if (devilOn) amt = amt * 2;
@@ -2074,11 +2126,20 @@ function genNpcEvents() {
       giveTask = true; taskGiven = true;
     }
 
-    evs.push({ kind: type, idx: i, amount: amt, helped: helped, giveTask: giveTask, e1: e1Here });
+    evs.push({ kind: type, idx: i, amount: amt, helped: helped, giveTask: giveTask, e1: e1Here, devil: !!devilOn });
     simPrice += amt;
-    var up = Math.max(levelUpFor(simPrice), m111GainForNpc(simPrice));
+    var simBase = dailyRev ? reverseLevelUpFor(simPrice) : levelUpFor(simPrice);
+    var up = Math.max(simBase, m111GainForNpc(simPrice, dailyRev));
     if (devilOn) up *= 2;
     if (up > 0) simLevel += up;
+  }
+  if (g.buffCallLeft > 0 && !callHelped && simPrice % 30 !== 0) {
+    var helperGap = 30 - (simPrice % 30);
+    evs.push({ kind: 'normal', idx: n, amount: helperGap, helped: true, giveTask: false, e1: 0, devil: !!devilOn, helperExtra: true });
+    simPrice += helperGap;
+    var upExtra = Math.max(dailyRev ? reverseLevelUpFor(simPrice) : levelUpFor(simPrice), m111GainForNpc(simPrice, dailyRev));
+    if (devilOn) upExtra *= 2;
+    if (upExtra > 0) simLevel += upExtra;
   }
   if (dapangSeen) g.dapangUsed = true;
   // 小精灵：额外 NPC，不占本轮 NPC 数量；等级 < 分数÷150 时有 1% 概率出现
@@ -2094,7 +2155,7 @@ function genNpcEvents() {
   if (bonus > 0) {
     evs.push({ kind: 'bonus60', idx: 0, amount: bonus, helped: false });
     simPrice += bonus;
-    var up2 = levelUpFor(simPrice);
+    var up2 = Math.max(dailyRev ? reverseLevelUpFor(simPrice) : levelUpFor(simPrice), m111GainForNpc(simPrice, dailyRev));
     if (up2 > 0) simLevel += up2;
   }
 
@@ -2185,7 +2246,7 @@ function applyNpcEvent(ev) {
   addLog('npc', line);
   if (ev.thief) g.thiefActive = true;
   if (!save.flags) save.flags = {};
-  if (ev.helped && g.buffCallEnd > Date.now()) save.flags.callHelps = (save.flags.callHelps || 0) + 1;
+  if (ev.helped && g.buffCallLeft > 0) save.flags.callHelps = (save.flags.callHelps || 0) + 1;
   if (ev.kind === 'boss' && g.buffSuitEnd > Date.now()) save.flags.suitBoss = (save.flags.suitBoss || 0) + 1;
   if (ev.kind === 'tycoon') {
     g.bossWave = 3;
@@ -2199,12 +2260,13 @@ function applyNpcEvent(ev) {
 
     var revUp = g.mode === 'daily' && dailyHas('reverseRule');
     var baseUp = revUp ? reverseLevelUpFor(g.price) : levelUpFor(g.price);
-  var npc111 = m111GainForNpc(g.price);
+  var npc111 = m111GainForNpc(g.price, revUp);
   var gained = Math.max(baseUp, npc111);
-  if (g.devilLeft > 0) gained *= 2;
+  if (ev.devil) gained *= 2;
   if (gained > 0) {
     g.level += gained;
-      if (npc111 > baseUp) addLog('spec', '✨ NPC 触发了 111 倍效果！等级 +' + gained);
+      if (ev.devil) addLog('level', '😈 魔鬼交易：等级 +' + gained + levelFlavor());
+      else if (npc111 > baseUp) addLog('spec', '✨ NPC 触发了 111 倍效果！等级 +' + gained);
       else if (revUp && baseUp > 0) addLog('level', '🔮 ' + reverseUpText(baseUp) + levelFlavor());
       else addLog('level', '🔥 ' + levelUpBanner(gained) + levelFlavor());
   }
@@ -2376,7 +2438,7 @@ function startArcadeTimer() {
 
 function startArenaLimit(remainMs) {
   var g = G;
-  if (!g || g.mode !== 'arcade' || !g.perTurnLimit) return;
+  if (!g || !g.perTurnLimit || (g.mode !== 'arcade' && g.mode !== 'endless')) return;
   if (g.arenaTimerId) clearInterval(g.arenaTimerId);
   g.arenaDeadline = Date.now() + (typeof remainMs === 'number' ? remainMs : g.perTurnLimit * 1000);
   g.arenaTimerId = setInterval(function () {
@@ -2396,7 +2458,8 @@ function startArenaLimit(remainMs) {
 
 function arenaTimeUp() {
   var g = G;
-  if (!g || g.mode !== 'arcade') return;
+  if (!g || (g.mode !== 'arcade' && g.mode !== 'endless')) return;
+  if (g.mode === 'endless') { g.failReason = 'timeout'; enterTimeUp('bad'); return; }
   g.hp -= 1;
   addLog('bad', '⏰ ' + g.perTurnLimit + ' 秒到！❤️ 血量 −1（剩 ' + Math.max(0, g.hp) + ' / ' + g.hpMax + '）');
   if (g.hp <= 0) {
@@ -2413,7 +2476,7 @@ function arenaTimeUp() {
   armRobotWait();
 }
 
-var TIME_WARP_FIELDS = ['extremeDeadline', 'sandboxDeadline', 'arcadeDeadline', 'arenaDeadline', 'buffCallEnd', 'buffSuitEnd', 'buffPhoneEnd', 'clockFreezeEnd', 'robotEnd', 'robotWaitUntil'];
+var TIME_WARP_FIELDS = ['extremeDeadline', 'sandboxDeadline', 'arcadeDeadline', 'arenaDeadline', 'buffSuitEnd', 'buffPhoneEnd', 'clockFreezeEnd', 'robotEnd', 'robotWaitUntil'];
 
 function startTimeWarp() {
   var g = G;
@@ -2432,18 +2495,36 @@ function startTimeWarp() {
     for (var i = 0; i < TIME_WARP_FIELDS.length; i++) {
       var k = TIME_WARP_FIELDS[i];
       if (typeof g[k] !== 'number' || g[k] <= 0) continue;
-      var rate = devil ? 1.8 : 1;
-      if (freeze && (k === 'arcadeDeadline' || k === 'arenaDeadline')) rate = 0;
-      if (rate !== 1) g[k] += (1 - rate) * dt;
+      if (k === 'clockFreezeEnd') {
+        if (devil) g[k] -= 0.8 * dt;
+        continue;
+      }
+      if (freeze) { g[k] += dt; continue; }
+      if (devil) g[k] -= 0.8 * dt;
     }
-    if (g.task && g.task.deadline && devil) g.task.deadline -= 0.8 * dt;
+    if (g.task && g.task.deadline) {
+      if (freeze) g.task.deadline += dt;
+      else if (devil) g.task.deadline -= 0.8 * dt;
+    }
   }, 100);
 }
 
-var CD_BUFFS = [
-  ['Call', 'buffCallEnd', 20000], ['Suit', 'buffSuitEnd', 30000], ['Phone', 'buffPhoneEnd', 30000],
-  ['Clock', 'clockFreezeEnd', 20000], ['Robot', 'robotEnd', 40000]
-];
+function paintItemRings(g, now) {
+  var els = document.querySelectorAll('.game .itemSlot[data-item]');
+  for (var i = 0; i < els.length; i++) {
+    var el = els[i], id = el.getAttribute('data-item');
+    var on = false, ratio = 0;
+    if (id === 'callForUpgrade') { if (g.buffCallLeft > 0) { on = true; ratio = g.buffCallLeft / 5; } }
+    else if (id === 'suit') { var ls = g.buffSuitEnd - now; if (ls > 0) { on = true; ratio = ls / 30000; } }
+    else if (id === 'phone') { var lp = g.buffPhoneEnd - now; if (lp > 0) { on = true; ratio = lp / 30000; } }
+    else if (id === 'clock') { var lc = g.clockFreezeEnd - now; if (lc > 0) { on = true; ratio = lc / 20000; } }
+    else if (id === 'devil') { if (g.devilLeft > 0) { on = true; ratio = g.devilLeft / 10; } }
+    else if (id === 'robot') { var lr = g.robotEnd - now; if (lr > 0) { on = true; ratio = lr / 40000; } }
+    el.classList.toggle('ringing', on);
+    if (on) el.style.setProperty('--ring', Math.max(0, Math.min(1, ratio)) * 360 + 'deg');
+    else el.style.removeProperty('--ring');
+  }
+}
 
 function paintCountdowns() {
   if (!G) return;
@@ -2463,7 +2544,7 @@ function paintCountdowns() {
   }
 
   var cand = [];
-    if (g.task && g.task.type === 'timer' && g.task.deadline) cand.push({ left: g.task.deadline - now, total: g.task.limitMs || 10000 });
+  if (g.task && g.task.type === 'timer' && g.task.deadline) cand.push({ left: g.task.deadline - now, total: g.task.limitMs || 10000 });
   if (g.mode === 'extreme' && g.extremeDeadline) cand.push({ left: g.extremeDeadline - now, total: Math.max(1, (g.extremeTimer || 1) * 1000) });
   if (g.mode === 'sandbox' && g.timeLimit > 0 && g.sandboxDeadline) cand.push({ left: g.sandboxDeadline - now, total: g.timeLimit * 1000 });
   if (g.perTurnLimit && g.arenaDeadline) cand.push({ left: g.arenaDeadline - now, total: g.perTurnLimit * 1000 });
@@ -2478,26 +2559,7 @@ function paintCountdowns() {
     } else turnEl.className = 'cdrow';
   }
 
-  for (var i = 0; i < CD_BUFFS.length; i++) {
-    var b = CD_BUFFS[i];
-    var f2 = document.getElementById('gCd' + b[0] + 'Fill');
-    if (!f2) continue;
-    var left2 = Math.max(0, (g[b[1]] || 0) - now);
-    if (b[0] === 'Robot' && g.robotDead) left2 = Math.max(0, (g.robotDeadLeft || 0) * 1000);
-    f2.style.width = Math.max(0, Math.min(100, left2 / b[2] * 100)) + '%';
-    var tx = document.getElementById('gCd' + b[0] + 'Txt');
-    if (tx) tx.textContent = Math.ceil(left2 / 1000);
-  }
-  var dT = document.getElementById('gCdDevilTxt');
-  if (dT) dT.textContent = g.devilLeft;
-  var dF = document.getElementById('gCdDevilFill');
-  if (dF) dF.style.width = Math.max(0, Math.min(100, (g.devilLeft || 0) * 10)) + '%';
-  var wt = document.getElementById('gCdRobotWaitTxt');
-  if (wt) {
-    if (g.robotDead) wt.textContent = '';
-    else if (g.robotWaitUntil && g.phase === 'player') wt.textContent = Math.max(0, Math.ceil((g.robotWaitUntil - now) / 1000)) + ' 秒后自动出价';
-    else wt.textContent = '';
-  }
+  paintItemRings(g, now);
 }
 
 function armRobotWait() {
@@ -2899,24 +2961,30 @@ function showReviveModal(kind, np) {
   };
 }
 
+function settleReviveDebt() {
+  var g = G;
+  if (!g || !g.reviveDebt) return;
+  save.medals = Math.max(0, (save.medals || 0) - g.reviveDebt);
+  g.reviveDebt = 0;
+  save.gift = false;
+  save.everRevived = true;
+}
+
 function doRevive() {
   var g = G;
   if (!g || g.phase !== 'failed') return;
   var freeRev = cheatOn('freeRevive');
   if (!freeRev && save.medals < 5) return;
-  if (!freeRev) {
-    save.medals -= 5;
-    save.gift = false;
-    save.everRevived = true;
-    persist();
-    g.revived = true;
-  }
+if (!freeRev) {
+g.reviveDebt = (g.reviveDebt || 0) + 5;
+g.revived = true;
+}
   g.phase = 'player';
   g.failNp = null;
   g.failReady = false;
   g.failReason = '';
   document.getElementById('gOver').innerHTML = '';
-  addLog('spec', freeRev ? '💖 作弊复活！回到出价前（免费 · 不限次数）' : ('💖 消耗 5 勋章复活！回到出价前（剩余 ' + save.medals + ' 勋章）'));
+addLog('spec', freeRev ? '💖 作弊复活！回到出价前（免费 · 不限次数）' : ('💖 消耗 5 勋章复活！回到出价前（剩余 ' + Math.max(0, save.medals - (g.reviveDebt || 0)) + ' 勋章）'));
   if (g.mode === 'arcade' && g.hp <= 0) g.hp = g.hpMax;
   if (!g.options || !g.options.length) genPlayerOptions();
   renderAll();
@@ -2982,7 +3050,7 @@ function chooseOption(x, isRobot) {
     save.flags.last1 = true;
   }
   save.totalBids = (save.totalBids || 0) + 1;
-  if (np % 3000 === 0) save.reached3000 = true;
+  if (multHit(np, 3000, dRev)) save.reached3000 = true;
   persist();
 
   // 基础升级候选（30/300/3000 的倍数）
@@ -3003,7 +3071,7 @@ function chooseOption(x, isRobot) {
   // ---- 勋章效果 ----
   // 15 的倍数：连续 N 次 → 等级 +1
   if (!isRobot && isOn('m15')) {
-    if (np % 15 === 0) {
+    if (multHit(np, 15, dRev)) {
       g.combo15 = (g.combo15 || 0) + 1;
       var need15 = m15Need();
       if (g.combo15 >= need15) {
@@ -3020,8 +3088,8 @@ function chooseOption(x, isRobot) {
     g.combo15 = 0;
   }
 
-  var m111Gain = isRobot ? 0 : m111GainFor(np);
-  var m111Why = (np % 111 === 0) ? '111 的倍数' : '三个连续相同数字';
+  var m111Gain = isRobot ? 0 : m111GainFor(np, dRev);
+  var m111Why = multHit(np, 111, dRev) ? '111 的倍数' : '三个连续相同数字';
   // 多个升级效果同时触发 → 只取「升级最多」的那个，不叠加
   var picked = 0, pickedSrc = '';
   if (base > 0) { picked = base; pickedSrc = 'base'; }
@@ -3042,7 +3110,7 @@ function chooseOption(x, isRobot) {
   }
 
   // 60 的倍数：下一轮额外 NPC 出价
-  if (!isRobot && isOn('m60') && np % 60 === 0) {
+  if (!isRobot && isOn('m60') && multHit(np, 60, dRev)) {
     var v60 = [100, 200, 300, 400][lvlOf('m60') - 1] || 100;
     g.pending60 = v60;
     addLog('spec', '🎁 60 的倍数！下一轮将有额外 NPC 出价 ' + v60);
@@ -3086,7 +3154,6 @@ function chooseOption(x, isRobot) {
     }
   }
 
-  if (g.devilLeft > 0) g.devilLeft -= 1;
   checkUnlocks();
   renderAll();
 
@@ -3111,7 +3178,7 @@ function chooseOption(x, isRobot) {
 
 function scheduleBeginRound(g) {
   setTimeout(function () {
-    if (G !== g || g.ended) return;
+    if (G !== g || g.ended || g.phase !== 'npc') return;
     if (g.paused) { scheduleBeginRound(g); return; }
     beginRound();
   }, 550);
@@ -3129,10 +3196,18 @@ function endlessDivisor() {
   return [1000, 900, 820, 750][lvlOf('endlessRate')] || 1000;
 }
 
+function extremeMedalsFor(total) {
+  var base = Math.min(total, 1500) / 1000 * 2
+    + Math.max(0, Math.min(total, 2250) - 1500) / 1000 * 2.5
+    + Math.max(0, total - 2250) / 1000 * 3;
+  return Math.floor(base) + Math.floor(Math.min(total, 3000) / 750);
+}
+
 function finishGame(won) {
   var g = G;
   if (!g || g.finished) return;
   if (g.gemAuction) { finishGemAuction(won); return; }
+  if (g.reviveDebt) settleReviveDebt();
   g.finished = true;
   g.ended = true;
   save.resume = null;
@@ -3154,7 +3229,7 @@ function finishGame(won) {
   else if (g.mode === 'bloat') medals = (total < 10000) ? 0 : Math.floor(total / 1000 * 0.4);
   else if (g.mode === 'sandbox') medals = 0;
   else if (g.mode === 'arcade') medals = 0;
-  else if (g.mode === 'extreme') medals = Math.floor(total / 1000) * 3;
+  else if (g.mode === 'extreme') medals = extremeMedalsFor(total);
   else if (g.mode === 'daily') {
     if (g.dailyMode === 'target') {
       var dr = g.dailyReward || dailyRewardFor(getDailyCfg(g.dailySeed, g.dailyDiff || 'easy'), g.dailyDiff || 'easy');
@@ -3169,6 +3244,10 @@ function finishGame(won) {
     medals = Math.floor(Math.min(total, 2000) / 500) +
       (total > 2000 ? Math.floor((Math.min(total, 5000) - 2000) / 750) : 0) +
       (total > 5000 ? Math.floor((total - 5000) / (g.noUpgrades ? 1000 : endlessDivisor())) : 0);
+  }
+
+  if (g.mode === 'endless' && g.endlessTimeLimit > 0) {
+    medals = Math.ceil(medals * endlessTimedMult(g.endlessTimeLimit));
   }
 
   // 街机币（参考旧版公式）
@@ -3315,7 +3394,7 @@ if (!save.dailyHistory) save.dailyHistory = [];
     medalHtml = '<div class="medalGain">💰 获得街机币 +' + arcadeCoins + ' <small>（' + total + ' 分 ÷ ' + arcadeDiv + ' × ' + arcadeMult + ' · ' + (won ? '时间耗尽' : '血量耗尽') + ' · ' + arenaOf(g.diff).name + '）</small></div>' +
       '<div style="font-size:12.5px;color:var(--muted);margin-top:4px">🎮 街机模式不结算勋章 —— 可到街机商店用 10 街机币换 1 枚勋章。</div>';
   } else if (g.mode === 'extreme') {
-    medalHtml = '<div class="medalGain">🏅 获得勋章 +' + medals + ' <small>（' + total + ' 分 ÷ 1000 × 3 · 极限挑战）</small></div>';
+    medalHtml = '<div class="medalGain">🏅 获得勋章 +' + medals + ' <small>（' + total + ' 分 · 极限挑战）</small></div>';
   } else if (g.mode === 'daily') {
     if (g.dailyMode === 'target') {
       var drr = g.dailyReward || dailyRewardFor(getDailyCfg(g.dailySeed, g.dailyDiff || 'easy'), g.dailyDiff || 'easy');
@@ -3479,17 +3558,24 @@ function showDailyPick(seed, diffKey) {
   var fl = dailyFlags(seed);
   var h = '<div class="gbar"><button class="ghostBtn" id="hBack">← 返回</button><span class="gmode">📅 每日挑战 · ' + (diffKey ? dailyDiffName(diffKey) + ' · 选择玩法' : '选择难度') + '</span></div>';
   if (!diffKey) {
-    h += '<div class="cards">';
-    ['easy', 'hard'].forEach(function (dk) {
-      var cfg = getDailyCfg(seed, dk);
-      var rw = dailyRewardFor(cfg, dk);
-      var earn = dailyCanEarn(seed, dk);
-      var fx = cfg.effects.length ? cfg.effects.map(dailyFxName).join(' ') : '无';
-      h += '<button class="modeCard" id="dp_' + dk + '"><span class="mi">' + (dk === 'hard' ? '🔥' : '🌤️') + '</span><span class="mc"><b>' + dailyDiffName(dk) + (fl[dk] ? ' ✅' : '') + '</b>' +
-        '<small>初始等级 Lv.' + cfg.initialLevel + ' · 初始价 ' + cfg.initialPrice + ' 元 · 目标 ' + cfg.targetPrice + ' 元' + (earn ? ' · 最高 ' + rw.max + ' 枚' : '') + '<br>效果：' + fx + '</small></span></button>';
-    });
-    h += '</div>';
-  } else {
+  var isEn = save.lang === 'en';
+  var D = function (z, e) { return isEn ? e : z; };
+  h += '<div class="dailyDiffStack">';
+  ['easy', 'hard'].forEach(function (dk) {
+    var cfg = getDailyCfg(seed, dk);
+    var rw = dailyRewardFor(cfg, dk);
+    var earn = dailyCanEarn(seed, dk);
+    var fxHtml = (cfg.effects.length ? cfg.effects.map(function (e) { var d = dexFx(e); return d ? (d.icon + ' ' + d.name + (isEn ? ': ' : '：') + d.desc) : e; }).join('<br>') : D('无', 'None'));
+    h += '<button class="dailyDiffCard ' + dk + '" id="dp_' + dk + '">' +
+      '<span class="ddHead"><span class="ddIcon">' + (dk === 'hard' ? '🔥' : '🌤️') + '</span><b>' + dailyDiffName(dk) + (fl[dk] ? ' ✅' : '') + '</b><span class="ddSub">' + D(dk === 'hard' ? '更高目标 · 更多效果' : '入门难度 · 熟悉规则', dk === 'hard' ? 'Higher target · more effects' : 'Entry level · learn the rules') + '</span></span>' +
+      '<span class="ddFacts"><span>' + D('初始等级 Lv.', 'Starting Lv.') + cfg.initialLevel + '</span><span>' + D('初始价 ', 'Starting price ') + cfg.initialPrice + D(' 元', ' $') + '</span><span>' + D('目标 ', 'Target ') + cfg.targetPrice + D(' 元', ' $') + '</span><span>' + D('限时 ', 'Time limit ') + cfg.timeLimit + D(' 秒', ' s') + '</span></span>' +
+      '<span class="ddFx"><b>' + D('挑战效果', 'Challenge effects') + '</b><br>' + fxHtml + '</span>' +
+      '<span class="ddNote">' + D('先完成「计时目标」→ 解锁「限时冲分」与「无尽冲分」', 'Clear the Timed Target first → unlock Timed Score and Endless Score') + '</span>' +
+      '<span class="ddReward">' + (earn ? D('首次通关：最高 ', 'First clear: up to ') + rw.max + D(' 勋章', ' Medals') : (fl[dk] ? D('本难度已通关', 'This difficulty is cleared') : D('今日不再获得勋章', 'No more Medals today'))) + '</span>' +
+      '</button>';
+  });
+  h += '</div>';
+} else {
     var cfgD = getDailyCfg(seed, diffKey);
     var rwD = dailyRewardFor(cfgD, diffKey);
     var earnD = dailyCanEarn(seed, diffKey);
@@ -3613,7 +3699,7 @@ function showGemBundleSelect() {
     h += '<div class="shopNote">已选 <b id="bundleCount">0</b> / 5</div>';
     st.bag.forEach(function (gem) {
       var t = gemTypeOf(gem);
-      h += '<label class="spItem" style="display:block"><div class="spHead"><b><input type="checkbox" data-bundlepick="' + gem.id + '"> ' + t.icon + ' ' + t.name + '</b><span class="spCost">' + gemQ(gem).q + '</span></div>' +
+      h += '<label class="spItem ' + gemQClass(gem) + '" style="display:block"><div class="spHead"><b><input type="checkbox" data-bundlepick="' + gem.id + '"> ' + t.icon + ' ' + t.name + '</b><span class="spCost">' + gemQ(gem).q + '</span></div>' +
         '<div class="spDesc">Lv.' + gem.lv + ' · 拍卖上限 ' + gemCap(gem, true) + ' 元</div></label>';
     });
     h += '<button class="btn" id="bundleGo">开始打包拍卖</button>';
@@ -3762,7 +3848,7 @@ function showGemMine() {
     st.readyAt = Date.now() + 3600000;
     persist();
     showGemMine();
-    uiAlert('捡漏获得：\n' + gotList.map(gemLabel).join('\n'));
+    gemDrawAlert('捡漏获得：', gotList);
   };
   document.getElementById('gTen').onclick = function () {
     var isFree = st.pulls === 0;
@@ -3778,7 +3864,7 @@ function showGemMine() {
     for (var i = 0; i < 10; i++) list.push(gemDrawOne());
     persist();
     showGemMine();
-    uiAlert('普通十连抽：\n' + list.map(gemLabel).join('\n'));
+    gemDrawAlert('普通十连抽：', list);
   };
   app.querySelectorAll('[data-gemspec]').forEach(function (b) {
     b.onclick = function () {
@@ -3794,7 +3880,7 @@ function showGemMine() {
       for (var k = list.length - 1; k > 0; k--) { var q = Math.floor(Math.random() * (k + 1)); var tmp = list[k]; list[k] = list[q]; list[q] = tmp; }
       persist();
       showGemMine();
-      uiAlert('特定十连抽：\n' + list.map(gemLabel).join('\n'));
+      gemDrawAlert('特定十连抽：', list);
     };
   });
 }
@@ -3809,7 +3895,7 @@ function showGemMarket() {
   if (!st.bag.length) h += '<div class="panel helpSec"><p>背包里还没有宝石。</p></div>';
   st.bag.forEach(function (gem) {
     var t = gemTypeOf(gem);
-    h += '<div class="spItem"><div class="spHead"><b>' + t.icon + ' ' + t.name + '</b><span class="spCost">' + gemQ(gem).q + '</span></div>' +
+    h += '<div class="spItem ' + gemQClass(gem) + '"><div class="spHead"><b>' + t.icon + ' ' + t.name + '</b><span class="spCost">' + gemQ(gem).q + '</span></div>' +
       '<div class="spDesc">初始 Lv.' + gem.lv + ' · 拍卖上限 ' + gemCap(gem, true) + ' 元</div>' +
       '<div class="spBtns"><button class="btn small" data-gemauction="' + gem.id + '">上拍卖台</button></div></div>';
   });
@@ -3833,7 +3919,7 @@ function showGemBag() {
   if (!st.bag.length) h += '<div class="panel helpSec"><p>背包空空的。</p></div>';
   st.bag.forEach(function (gem) {
     var t = gemTypeOf(gem);
-    h += '<div class="spItem"><div class="spHead"><b>' + t.icon + ' ' + t.name + '</b><span class="spCost">' + gemQ(gem).q + '</span></div>' +
+    h += '<div class="spItem ' + gemQClass(gem) + '"><div class="spHead"><b>' + t.icon + ' ' + t.name + '</b><span class="spCost">' + gemQ(gem).q + '</span></div>' +
       '<div class="spDesc">直接卖：+' + gemSellValue(gem) + ' 声望</div>' +
       '<div class="spBtns"><button class="btn small" data-gemauction="' + gem.id + '">去拍卖</button><button class="btn small ghost" data-gemsell="' + gem.id + '">直接卖掉</button></div></div>';
   });
@@ -4336,6 +4422,22 @@ function showShop() {
     var lv = lvlOf(sp.id);
     var on = isOn(sp.id);
 
+    if (sp.id === 'endlessTimed') {
+      var etSec = endlessTimedPick();
+      if (!lv) {
+        h += '<div class="spItem"><div class="spHead"><b>' + sp.name + '</b><span class="spCost">未解锁</span></div>' +
+          '<div class="spDesc">' + sp.tiers[0].line + '</div>' +
+          '<div class="spBtns"><button class="btn small" data-buy="' + sp.id + '"' + (save.medals < 20 ? ' disabled' : '') + '>解锁（20 勋章）</button></div></div>';
+      } else {
+        h += '<div class="spItem' + (on ? ' on' : '') + '"><div class="spHead"><b>' + sp.name + '</b><span class="spCost">' + (on ? '开启中' : '已解锁') + '</span></div>' +
+          '<div class="spDesc">每手限时，超时失败；限时越短，勋章越多。</div>' +
+          '<label class="sliderRow"><span>每手限时</span><input type="range" id="etSlider" min="0" max="3" step="1" value="' + ENDLESS_TIMED_STEPS.indexOf(etSec) + '" aria-label="无尽-限时挑战秒数"><span class="sliderVal" id="etVal">' + etSec + ' 秒</span></label>' +
+          '<div class="shopNote" style="margin-top:0">勋章 ×<span id="etBonus">' + endlessTimedMult(etSec) + '</span>（只限经典无尽）</div>' +
+          '<div class="spBtns"><button class="btn small ' + (on ? '' : 'ghost') + '" data-tog="' + sp.id + '">' + (on ? '关闭效果' : '开启效果') + '</button></div></div>';
+      }
+      return;
+    }
+
     if (sp.repeat) {
       var curP = 10 + 10 * lv;
       h += '<div class="spItem' + (on ? ' on' : '') + '">' +
@@ -4420,6 +4522,16 @@ function showShop() {
       showShop();
     };
   });
+  var etSlider = document.getElementById('etSlider');
+  if (etSlider) {
+    etSlider.oninput = function () {
+      var idx = parseInt(etSlider.value, 10) || 0;
+      save.endlessTimedSec = ENDLESS_TIMED_STEPS[idx] || 30;
+      persist();
+      var ev = document.getElementById('etVal'); if (ev) ev.textContent = save.endlessTimedSec + ' 秒';
+      var eb = document.getElementById('etBonus'); if (eb) eb.textContent = endlessTimedMult(save.endlessTimedSec);
+    };
+  }
 }
 
 /* ============================================================
@@ -4466,7 +4578,7 @@ function showHelp(tab) {
       L('🕊️ 纯净挑战：不启用任何商店强化。🕹️ 沙盒：随便调参数，不记成绩。排行榜、图鉴和成就里还有更多目标。', '🕊️ Pure Challenge: play without any shop upgrades. 🕹️ Sandbox: tweak anything, no scores saved. The Leaderboard, Compendium and Achievements have more goals.') + '</p></div>';
   } else {
     h += '<div class="panel helpSec"><h3>' + L('红玉 × 紫晶', 'Ruby × Amethyst') + '</h3><p>' +
-      L('两者同时出现时，<b>红玉的整十免死优先于紫晶的 3 倍失败</b>：只要个位是 0，即使是 3 的倍数也安全，不会失败。紫晶发动时，NPC 也按「30/300/3000 的倍数多 1」升级。', 'When both are active, <b>Ruby\'s whole-ten protection overrides Amethyst defeat</b>: any price ending in 0 is safe, even if it is a multiple of 3. Under Amethyst, NPCs also level up at one more than multiples of 30 / 300 / 3000.') + '</p></div>';
+      L('两者同时出现时，<b>红玉的整十免死优先于紫晶的 3 倍失败</b>：只要个位是 0，即使是 3 的倍数也安全。紫晶下，30/300/3000 和 15/60/111 的倍数奖励都改为「倍数 +1」触发。', 'When both are active, <b>Ruby\'s whole-ten protection overrides Amethyst defeat</b>: any price ending in 0 is safe, even if it is a multiple of 3. Under Amethyst, 30/300/3000 and 15/60/111 rewards trigger at one more than a multiple.') + '</p></div>';
     h += '<div class="panel helpSec"><h3>' + L('珍珠 × 风Boss', 'Pearl × Wind Boss') + '</h3><p>' +
       L('选项不再升序而是随机排列；同时风会把选项吹得更歪，界面其它 UI 也会像被风吹一样左右摇摆。', 'Options are randomly ordered instead of ascending. Wind twists the options more, and the rest of the UI sways left and right like it is blowing in the wind.') + '</p></div>';
     h += '<div class="panel helpSec"><h3>' + L('更多特性', 'More Traits') + '</h3><p>' +
@@ -4475,9 +4587,7 @@ function showHelp(tab) {
       L('🍗 大胖：只在周四出现，固定加 50，每局一次。<br>🌙 夜猫子：0～6 点出现，出价约 2/3。<br>👻 阿飘：5000 分后低概率出现。<br>🧚 小精灵：等级低于分数÷150 时有 1% 概率出现，送你 1 级。<br>🤑 大富豪：30 级后出现，出价 ×5，之后 3 轮全是大老板。<br>还有 60倍贵宾……', '🍗 Big Guy: Thursdays only, always +50, once per run.<br>🌙 Night Owl: appears from 0–6, bids about 2/3 as much.<br>👻 Ghostie: rare after 5000 points.<br>🧚 Fairy: 1% chance when Level < Score÷150; gives +1 Level.<br>🤑 Tycoon: after Level 30, bids ×5 and turns the next 3 rounds into Bosses.<br>And VIP 60...') + '</p></div>';
     h += '<div class="panel helpSec"><h3>' + L('日光石与月光石', 'Sunstone & Moonstone') + '</h3><p>' +
       L('☀️ 日光石只在 8:00–18:00 抽到；🌙 月光石只在 18:00–8:00 抽到。它们不能作为定向十连的指定矿石。明亮主题下日光石拍卖上限 +20%；黑暗主题下月光石 +20%。', '☀️ Sunstone can only be drawn from 8:00–18:00; 🌙 Moonstone only from 18:00–8:00. Neither can be chosen as a Featured Ore. In Bright theme Sunstone auction caps are +20%; in Dark theme Moonstone caps are +20%.') + '</p></div>';
-    h += '<div class="panel helpSec"><h3>' + L('幕后小记', 'Behind the Scenes') + '</h3><p>' +
-      L('从经典无尽开始，先后加入计时、极限、街机、每日挑战和宝石大亨。每日挑战从单一目标进化成简单/困难双难度；后来又有了每日效果、图鉴、双十连、打包拍卖、Boss emoji 动画、翡翠生长的惯性回正和中英双语。', 'It began with Classic Endless, then came Timed, Extreme, Arcade, Daily Challenge and Gem Tycoon. Daily Challenge grew from a single target into Easy/Hard levels; later came daily effects, the Compendium, ten-pulls, Bundle Auctions, Boss emoji animations, the overshooting Emerald animation, and Chinese/English support.') + '</p><p>' +
-      L('更新小记：每日效果从 9 种扩到 11 种（加入紫晶、珍珠、琥珀）；Boss 有风/水/鬼 emoji 动画；第 25 个成就会解锁每日挑战；所有浏览器弹窗都改成了游戏内卡片。', 'Changelog: daily effects grew from 9 to 11 (Amethyst, Pearl, Amber); wind/water/ghost Bosses got emoji animations; 25 achievements now unlock Daily Challenge; every browser popup became an in-game card.') + '</p></div>';
+    
   }
   app.innerHTML = h;
   document.getElementById('hBack').onclick = showHome;
@@ -4501,7 +4611,7 @@ var TUT_BASE = [
 function tutT(z, e) { return save.lang === 'en' ? e : z; }
 function tutLoad(i) {
   var b = TUT_BASE[i];
-  tutState = { step: i, price: b.price, level: b.level, options: b.options.slice(), correct: b.correct, downUsed: false, feedback: '' };
+  tutState = { step: i, price: b.price, level: b.level, options: b.options.slice(), correct: b.correct, downUsed: false, feedback: '', feedbackBefore: false };
 }
 function startClassicTutorial() {
   G = null;
@@ -4514,7 +4624,7 @@ function renderTutorial() {
   var T = tutT;
   if (s.step >= 4) {
     app.innerHTML = '<div class="game tutorial"><div class="gbar"><button class="ghostBtn" id="tutExit">' + T('← 返回首页', '← Back Home') + '</button><span class="gmode">' + T('📖 经典无尽教程', '📖 Classic Endless Tutorial') + '</span><span class="ground">4 / 4</span></div>' +
-      '<div class="panel helpSec"><h3>' + T('🎓 教程完成！', '🎓 Tutorial complete!') + '</h3><p>' +
+      '<div class="panel helpSec">' + (s.feedback ? '<p class="tutFeedback" style="color:var(--gold)">' + s.feedback + '</p>' : '') + '<h3>' + T('🎓 教程完成！', '🎓 Tutorial complete!') + '</h3><p>' +
       T('你已经学会：① 用各位数字之和判断 3 的倍数；② 凑到 30 / 300 / 3000 的倍数升级；③ 没路可走时用「等级 −1」；④ 用余数小技巧快速选加价。', 'You learned: (1) use the digit sum to spot multiples of 3; (2) hit 30 / 300 / 3000 to level up; (3) use Level −1 when stuck; (4) use the remainder trick to pick your bid.') + '</p></div>' +
       '<div class="row2"><button class="btn" id="tutPlay">' + T('开始经典无尽', 'Start Classic Endless') + '</button><button class="btn ghost" id="tutExit2">' + T('返回首页', 'Back Home') + '</button></div></div>';
     document.getElementById('tutExit').onclick = function () { tutState = null; showHome(); };
@@ -4525,7 +4635,7 @@ function renderTutorial() {
   var title, text;
   if (s.step === 0) {
     title = T('第 1 课 · 把价格凑成 3 的倍数', 'Lesson 1 · Make a multiple of 3');
-    text = T('当前价格是 12。选一个加价后让结果成为 3 的倍数的选项。', 'The price is 12. Pick an option that makes the new price a multiple of 3.');
+    text = T('判断 3 的倍数，可以先把各位数字相加：和能被 3 整除，原数就是 3 的倍数。<br>例如 12：1+2=3，3 能被 3 整除，所以 12 是 3 的倍数。也可以看除法：12÷3=4，余 0。<br>请选一个选项，让加价后的结果仍是 3 的倍数。', 'To check for a multiple of 3, add the digits: if the sum is divisible by 3, so is the number.<br>Example: 12 → 1+2=3, so 12 works. By division: 12÷3=4, remainder 0.<br>Pick an option that keeps the new total a multiple of 3.');
   } else if (s.step === 1) {
     title = T('第 2 课 · 升级', 'Lesson 2 · Level up');
     text = T('价格凑到 30 的倍数就会升级。27 加多少能到 30？', 'Reaching a multiple of 30 levels you up. What do you add to 27 to reach 30?');
@@ -4536,12 +4646,14 @@ function renderTutorial() {
       : T('11+3、11+5、11+6 都不是 3 的倍数……没有能选的选项了。点「等级 −1」看看！', '11+3, 11+5 and 11+6 are not multiples of 3... no valid option. Try pressing Level −1!');
   } else {
     title = T('第 4 课 · 余数小技巧', 'Lesson 4 · Remainder trick');
-    text = T('47÷3 余 2，所以补 1 就能被 3 整除。选一个「+1 mod 3」的选项。（也可看各位数字和：4+8=12。）', '47÷3 leaves remainder 2, so add 1 to make it divisible by 3. Pick an option that adds 1 mod 3. (Digit sum: 4+8=12.)');
+    text = T('用除法看余数：47÷3 商 15，余 2。要凑到下一个 3 的倍数，还差 3−2=1，所以 47+1=48。<br>也可以用各位数字相加检查：4+7=11，11 除以 3 余 2；加 1 后 4+8=12，能被 3 整除。<br>请选出 +1。', 'Check the remainder: 47÷3 = 15 remainder 2. To reach the next multiple of 3, add 3−2=1, giving 48.<br>Digit-sum check: 4+7=11 leaves remainder 2; after adding 1, 4+8=12 is divisible by 3.<br>Pick +1.');
   }
   var h = '<div class="game tutorial"><div class="gbar"><button class="ghostBtn" id="tutExit">' + T('← 退出教程', '← Exit Tutorial') + '</button><span class="gmode">' + T('📖 经典无尽教程', '📖 Classic Endless Tutorial') + '</span><span class="ground">' + (s.step + 1) + ' / 4</span></div>';
   h += '<div class="board"><div class="plabel">' + T('当前价格', 'Current price') + '</div><div class="pbig"><b>' + s.price + '</b><span>' + T('元', ' $') + '</span></div><div class="stats"><span>Lv.' + s.level + '</span></div></div>';
-  h += '<div class="panel helpSec"><h3>' + title + '</h3><p>' + text + '</p>';
-  if (s.feedback) h += '<p class="tutFeedback" style="color:var(--gold)">' + s.feedback + '</p>';
+  h += '<div class="panel helpSec">';
+  if (s.feedback && s.feedbackBefore) h += '<p class="tutFeedback" style="color:var(--gold)">' + s.feedback + '</p>';
+  h += '<h3>' + title + '</h3><p>' + text + '</p>';
+  if (s.feedback && !s.feedbackBefore) h += '<p class="tutFeedback" style="color:var(--gold)">' + s.feedback + '</p>';
   h += '</div><div class="play"><div class="opts">' + s.options.map(function (x) {
     return '<button class="opt" data-tutx="' + x + '">+' + x + T(' 元', ' $') + '</button>';
   }).join('') + '</div>';
@@ -4560,20 +4672,23 @@ function tutorialPick(x) {
   var np = s.price + x, step = s.step;
   if (step === 2 && !s.downUsed) {
     s.feedback = T(s.price + '+' + x + '=' + np + '，还不是 3 的倍数。试试点「等级 −1」。', s.price + '+' + x + '=' + np + ' is still not a multiple of 3. Try the Level −1 button.');
+    s.feedbackBefore = false;
     renderTutorial(); return;
   }
   if (x !== s.correct) {
     s.feedback = T('再算算：' + s.price + '+' + x + '=' + np + '，' + np + ' 不是 3 的倍数。', 'Try again: ' + s.price + '+' + x + '=' + np + ', and ' + np + ' is not a multiple of 3.');
+    s.feedbackBefore = false;
     renderTutorial(); return;
   }
   var msg = '';
-  if (step === 0) msg = T('对了！12+3=15，15 是 3 的倍数。', 'Correct! 12+3=15, and 15 is a multiple of 3.');
+  if (step === 0) msg = T('对了！12+3=15。把 15 各位相加：1+5=6，6 能被 3 整除，所以 15 是 3 的倍数。', 'Correct! 12+3=15. Add the digits: 1+5=6; 6 is divisible by 3, so 15 is a multiple of 3.');
   else if (step === 1) msg = T('升到 30 啦！30 是 30 的倍数，等级 +1，现在 Lv.2！', 'You reached 30! 30 is a multiple of 30, so Level +1 — now Lv.2!');
   else if (step === 2) msg = T('漂亮！等级 −1 把选项变为 [2,4,5]，+4 刚好凑成 15。', 'Nice! Level −1 changed the options to [2,4,5]; +4 makes exactly 15.');
   else msg = T('47+1=48。4+8=12，12 能被 3 整除，所以 48 也是 3 的倍数。', '47+1=48. 4+8=12, and 12 is divisible by 3, so 48 is too.');
-  if (step >= 3) { s.step = 4; renderTutorial(); return; }
+  if (step >= 3) { s.step = 4; s.feedback = msg; s.feedbackBefore = true; renderTutorial(); return; }
   tutLoad(step + 1);
   tutState.feedback = msg;
+  tutState.feedbackBefore = true;
   renderTutorial();
 }
 function tutorialDown() {
@@ -4581,6 +4696,7 @@ function tutorialDown() {
   if (!s || s.step !== 2 || s.downUsed) return;
   s.downUsed = true; s.level = 2; s.options = [2, 4, 5];
   s.feedback = tutT('等级降到 2，选项也全部 −1。现在 11+4=15——选 +4 吧！', 'Level dropped to 2 and every option also dropped by 1. Now 11+4=15 — pick +4!');
+  s.feedbackBefore = false;
   renderTutorial();
 }
 function showStoryIntro() {
@@ -4689,9 +4805,7 @@ function showBoard() {
     { key: 'arcade', label: '🎮 街机模式' },
     { key: 'bloat', label: unlockedBloat() ? '💥 膨胀模式' : '？？？' }
   ];
-  if (boardTab === 'bloat' && !unlockedBloat()) boardTab = 'endless';
-
-  var h = '<div class="gbar"><button class="ghostBtn" id="hBack">← 返回</button><span class="gmode">🏆 排行榜</span></div>' +
+var h = '<div class="gbar"><button class="ghostBtn" id="hBack">← 返回</button><span class="gmode">🏆 排行榜</span></div>' +
     '<div class="shopNote">每个模式的成绩都会记录在这里（按模式各自排名，最多保留 30 条，含达成时间）。</div>';
 
   h += '<div class="lbTabs">';
@@ -4732,15 +4846,6 @@ function showBoard() {
 /* ============================================================
    暂停 / 保存退出 / 继续上次存档
    ============================================================ */
-function pauseRechargeCheck() {
-  var now = Date.now();
-  if (!save.pauseRechargeAt || now >= save.pauseRechargeAt) {
-    save.pauseCharges = 2;
-    save.pauseRechargeAt = now + 6 * 3600 * 1000;
-    persist();
-  }
-}
-
 function shiftDeadlines(ms) {
   var g = G;
   if (!g || !(ms > 0)) return;
@@ -4755,17 +4860,17 @@ function shiftDeadlines(ms) {
 function openPauseMenu() {
   var g = G;
   if (!g || g.ended || g.pauseOpen) return;
-  pauseRechargeCheck();
   g.pauseOpen = true;
-  var froze = false;
-  if (save.pauseCharges > 0 && !g.paused) {
-    save.pauseCharges -= 1;
+  var nowElapsed = (Date.now() - g.startedAt) / 1000;
+  var times = (g.pauseTimes || []).filter(function (t) { return t > nowElapsed - 60 && t <= nowElapsed; });
+  var allowed = times.length < 3;
+  if (allowed) {
+    times.push(nowElapsed);
     g.paused = true;
     g.pausedAt = Date.now();
-    froze = true;
-    persist();
   }
-  showPauseModal(froze);
+  g.pauseTimes = times;
+  showPauseModal(allowed);
 }
 
 function showPauseModal(froze) {
@@ -4773,18 +4878,14 @@ function showPauseModal(froze) {
   if (!over) return;
   over.innerHTML =
     '<div class="modalBack"><div class="modal">' +
-      '<div style="font-size:40px">⏸</div>' +
-      '<h2>暂停中</h2>' +
-      (froze
-        ? '<div class="mNote">游戏已暂停 · 本次消耗 1 次「完整暂停」</div>'
-        : '<div class="mNote">完整暂停次数已用完：本局的倒计时仍在继续！</div>') +
-      '<div style="font-size:12.5px;color:var(--muted);margin-top:4px">完整暂停剩余 ' + save.pauseCharges + ' / 2 次（每 6 小时刷新）</div>' +
-      '<div class="mBtns" style="flex-direction:column">' +
-        '<button class="btn" id="pResume">▶ 继续游戏</button>' +
-        '<button class="btn ghost" id="pSave">💾 保存退出</button>' +
-        '<button class="btn ghost" id="pSettle">🏁 立刻成交（结算）</button>' +
-      '</div>' +
-    '</div></div>';
+    '<div style="font-size:40px">⏸</div>' +
+    '<h2>' + (froze ? '暂停中' : '暂停') + '</h2>' +
+    (froze ? '' : '<div class="mNote">暂停过于频繁，计时器无法暂停</div>') +
+    '<div class="mBtns" style="flex-direction:column">' +
+    '<button class="btn" id="pResume">▶ 继续游戏</button>' +
+    '<button class="btn ghost" id="pSave">💾 保存退出</button>' +
+    '<button class="btn ghost" id="pSettle">🏁 立刻成交（结算）</button>' +
+    '</div></div></div>';
   document.getElementById('pResume').onclick = function () { closePause(); };
   document.getElementById('pSave').onclick = saveRunAndExit;
   document.getElementById('pSettle').onclick = function () {
@@ -4830,6 +4931,7 @@ function saveRunAndExit() {
   var g = G;
   if (!g) return;
   if (g.phase !== 'player') { uiAlert('等轮到你出价时再保存（现在 NPC 正在行动）。'); return; }
+  if (g.reviveDebt) settleReviveDebt();
   save.resume = { mode: g.mode, diff: g.diff || null, at: Date.now(), snap: snapshotRun() };
   persist();
   leaveBloatIfNeeded();
@@ -4864,6 +4966,7 @@ function loadResume() {
     startArcadeTimer();
     if (G.perTurnLimit && G.phase === 'player' && G.arenaDeadline) startArenaLimit(Math.max(0, G.arenaDeadline - now));
   }
+  if (G.mode === 'endless' && G.perTurnLimit && G.phase === 'player' && G.arenaDeadline) startArenaLimit(Math.max(0, G.arenaDeadline - now));
   if (G.task && G.task.type === 'timer' && G.task.deadline) startBidCountdown(Math.max(0, G.task.deadline - now));
   startTimeWarp();
   if (G.mode === 'daily') startDailyClock();
@@ -5196,6 +5299,8 @@ window.addEventListener('resize', function () {
   if (document.querySelector('.game')) fitGameHeights();
   if (G && G.mode === 'daily' && dailyHas('wind')) { G.dailyWindPos = null; if (G.phase === 'player') renderAll(); }
 });
+
+
 
 
 
